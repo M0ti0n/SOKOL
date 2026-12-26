@@ -71,11 +71,11 @@ class Installed(unittest.TestCase):
         return t
 
     def test_01_not_an_administrator(self):
-        cmd("net", "user", "srakatest", "Zelo-Dolgo-1234", "/add")
+        cmd("net", "user", "srakatest", "Dolgo-1234-x", "/add")
         try:
             out = TOP + "\\prenos\\out.txt"
             cmd("icacls", TOP + "\\prenos", "/grant", "*S-1-5-32-545:(OI)(CI)M")
-            cmd("powershell", "-NoProfile", "-Command", "$c = New-Object PSCredential 'srakatest', (ConvertTo-SecureString 'Zelo-Dolgo-1234' -AsPlainText -Force); "
+            cmd("powershell", "-NoProfile", "-Command", "$c = New-Object PSCredential 'srakatest', (ConvertTo-SecureString 'Dolgo-1234-x' -AsPlainText -Force); "
                 f"Start-Process '{self.exe}' setup -Credential $c -WorkingDirectory C:\\ -Wait -RedirectStandardOutput '{out}'")
             with open(out, encoding="utf-8") as f:
                 self.assertIn("Zaženi kot skrbnik", f.read())

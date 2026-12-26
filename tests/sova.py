@@ -1,21 +1,30 @@
 """A small imitation of SOVA: it does with the messages what docs/PROTOCOL.md says, and is stricter about mistakes than SOVA has to be.
 
 It also remembers everything it was told, so that tests can ask whether a drawing was ever missing. Only standard Python."""
-import http.server, json, re, threading, time
+import http.server, json, re, socket, ssl, threading, time
 
 
 class Sova:
-    def __init__(self, key="sova_test", port=0):
+    def __init__(self, key="sova_test", port=0, certificate=None):
         self.key, self.lock = key, threading.RLock()
         self.live, self.loading = {}, {}          # root -> {"run", "n", "files"}
         self.took, self.errors, self.history = {}, [], []
         self.trouble = None                       # a function (message) -> a status, "lost", ("slow", seconds) or None
         self.requests, self.repeated, self.biggest = [], 0, 0
         self.busy = self.together = 0
+        self.open = set()                         # connections: they end when the server is switched off
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
+
+            def setup(self):
+                super().setup()
+                outer.open.add(self.connection)
+
+            def finish(self):
+                outer.open.discard(self.connection)
+                super().finish()
 
             def log_message(self, *a):
                 pass
@@ -52,7 +61,15 @@ class Sova:
             def handle_error(self, *a):
                 pass
 
-        self.make = lambda p: Server(("127.0.0.1", p), Handler)
+        def make(p):
+            s = Server(("127.0.0.1", p), Handler)
+            if certificate:
+                c = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                c.load_cert_chain(*certificate)
+                s.socket = c.wrap_socket(s.socket, server_side=True, do_handshake_on_connect=False)
+            return s
+
+        self.make, self.scheme = make, "https" if certificate else "http"
         self.http, self.port = None, port
         self.on()
 
@@ -66,10 +83,15 @@ class Sova:
         self.http.shutdown()
         self.http.server_close()
         self.http = None
+        for c in list(self.open):
+            try:
+                c.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
 
     @property
     def url(self):
-        return f"http://127.0.0.1:{self.port}"
+        return f"{self.scheme}://127.0.0.1:{self.port}"
 
     def receive(self, path, headers, b):
         if path != "/api/files":

@@ -397,7 +397,7 @@ class Many(Base):
         self.ready()
         end, steps, checks = time.time() + MINUTES * 60, 0, 0
         while time.time() < end:
-            for _ in range(r.randrange(50, 1500)):
+            for _ in range(r.randrange(20, 400)):
                 try:
                     step()
                     steps += 1
@@ -518,6 +518,23 @@ class Away(Base):
         self.sova.trouble = lambda m: 200
         s = self.go(quick=10)
         until(lambda: "ni SOVA" in s.status()["folders"][0]["sovaTrouble"]["now"], 20)
+
+    @only_windows
+    def test_https(self):
+        """A certificate that Windows does not trust is refused; the key is not sent. When Windows trusts it, everything goes on by itself."""
+        cert, private = os.path.join(self.top, "c.pem"), os.path.join(self.top, "k.pem")
+        run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=sraka-test", "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", private, "-out", cert)
+        self.sova.off()
+        self.sova = Sova(KEY, certificate=(cert, private))
+        write(self.p("a.dwg"))
+        s = self.go(quick=10)
+        until(lambda: "ni zaupanja vredno" in s.status()["folders"][0]["sovaTrouble"]["now"], 20)
+        self.assertEqual(self.sova.requests, [])
+        run("certutil", "-f", "-addstore", "Root", cert)
+        try:
+            same(self.sova, self.d, 60)
+        finally:
+            run("certutil", "-delstore", "Root", "sraka-test")
 
     def test_more_changes_than_fit(self):
         """More than 100,000 changes while SOVA is away: they are dropped and the whole list is sent."""
