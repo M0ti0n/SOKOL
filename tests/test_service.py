@@ -1,7 +1,7 @@
 """Tests 11, 12 and 13 of docs/PLAN.md on a real Windows: setup, the service, updating, uninstall. Needs an administrator.
 
 It installs and removes the service "Sraka", so it must never run on a server where SRAKA is really used."""
-import ctypes, hashlib, json, os, re, shutil, subprocess, sys, time, unittest
+import faulthandler, hashlib, json, os, re, shutil, subprocess, sys, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from console import Screen
@@ -16,7 +16,7 @@ SID = "S-1-5-80-"
 
 
 def cmd(*a, ok=True):
-    r = subprocess.run(a, capture_output=True)
+    r = subprocess.run(a, capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
     t = r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
     if ok and r.returncode:
         raise AssertionError(f"{a} -> {r.returncode}: {t}")
@@ -62,6 +62,9 @@ class Installed(unittest.TestCase):
     def tearDownClass(cls):
         cmd("sc.exe", "stop", "Sraka", ok=False)
         cmd("sc.exe", "delete", "Sraka", ok=False)
+
+    def setUp(self):
+        faulthandler.dump_traceback_later(400, exit=True)     # a test that hangs has to say where
 
     def log(self):
         t = ""
