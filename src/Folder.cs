@@ -109,7 +109,7 @@ sealed class Folder
 
     void Tell(Op op, Node dir, FileRec f = default)
     {
-        LastChange = DateTime.UtcNow;
+        if (Listed) LastChange = DateTime.UtcNow;
         if (Full) return;                                      // the whole list goes anyway
         pending.Enqueue(new(op, dir, f));
         if (pending.Count <= MostPending) return;

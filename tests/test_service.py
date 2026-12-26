@@ -1,7 +1,7 @@
 """Tests 11, 12 and 13 of docs/PLAN.md on a real Windows: setup, the service, updating, uninstall. Needs an administrator.
 
 It installs and removes the service "Sraka", so it must never run on a server where SRAKA is really used."""
-import faulthandler, hashlib, json, os, re, shutil, subprocess, sys, time, unittest
+import faulthandler, hashlib, json, os, pathlib, re, shutil, subprocess, sys, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from console import Screen
@@ -79,7 +79,7 @@ class Installed(unittest.TestCase):
         cmd("schtasks", "/create", "/f", "/tn", "SrakaTest", "/sc", "once", "/st", "00:00", "/ru", "NT AUTHORITY\\LOCAL SERVICE", "/tr", f"cmd /c {self.exe} setup > {out}")
         try:
             cmd("schtasks", "/run", "/tn", "SrakaTest")
-            until(lambda: "Zaženi kot skrbnik" in open(out, encoding="utf-8").read(), 30, "the message")
+            until(lambda: "Zaženi kot skrbnik" in pathlib.Path(out).read_text("utf-8"), 30, "the message")
             self.assertIsNone(service())
         finally:
             cmd("schtasks", "/delete", "/f", "/tn", "SrakaTest")
@@ -144,7 +144,7 @@ class Installed(unittest.TestCase):
         self.assertIn(f'"{INSTALLED}" service', c)
         f = cmd("sc.exe", "qfailure", "Sraka")
         self.assertEqual(len(re.findall(r"RESTART -- Delay = 60000", f)), 3, f)
-        self.assertRegex(cmd("sc.exe", "qfailureflag", "Sraka"), r"(?i)failure_actions_on_nonstop\w*\s*: *(true|1)")
+        self.assertRegex(cmd("sc.exe", "qfailureflag", "Sraka"), r"FAILURE_ACTIONS_ON_NONCRASH_FAILURES:\s+TRUE")
         p = cmd("powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process -Filter 'ProcessId=%d' | Invoke-CimMethod -MethodName GetOwner).User" % service()[1])
         self.assertEqual(p.strip(), "Sraka")
         # who may read the settings
@@ -233,7 +233,7 @@ class Installed(unittest.TestCase):
         t = sraka(new, "setup", lines=[""] * 6)          # Enter keeps everything
         self.assertIn("Ustavljam storitev", t)
         self.assertIn("Nameščeno", t)
-        self.assertEqual(*(hashlib.sha256(open(x, "rb").read()).hexdigest() for x in (new, INSTALLED)))
+        self.assertEqual(*(hashlib.sha256(pathlib.Path(x).read_bytes()).hexdigest() for x in (new, INSTALLED)))
         self.assertFalse(os.path.exists(INSTALLED + ".new"))
         with open(DATA + "\\settings.json", encoding="utf-8") as f:
             after = json.load(f)
@@ -261,7 +261,7 @@ class Installed(unittest.TestCase):
         t = sraka(self.exe, "setup", lines=["", "", "-", "", "", "", ""])
         self.assertIn("Jemljem nazaj pravico", t)
         self.assertNotIn("Sraka", cmd("icacls", self.d))
-        until(lambda: len(json.load(open(DATA + "\\log\\status.json", encoding="utf-8"))["folders"]) == 1, 10)
+        until(lambda: len(json.loads(pathlib.Path(DATA + "\\log\\status.json").read_text("utf-8"))["folders"]) == 1, 10)
 
     def test_13_uninstall_leaves_nothing(self):
         """From the installed copy, which cannot delete itself."""
@@ -311,4 +311,4 @@ class Installed(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main(verbosity=2, failfast=True)
+    unittest.main(verbosity=2)
