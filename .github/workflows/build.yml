@@ -30,6 +30,12 @@ jobs:
           $h = (Get-FileHash out/sraka.exe -Algorithm SHA256).Hash
           Set-Content out/sraka.exe.sha256 "$h  sraka.exe"
           "``sraka.exe``: $([math]::Round((Get-Item out/sraka.exe).Length / 1MB, 1)) MB, SHA-256 ``$h``" >> $env:GITHUB_STEP_SUMMARY
+      - name: What Microsoft Defender says
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Get-MpComputerStatus | Format-List AMRunningMode, AntivirusSignatureVersion, RealTimeProtectionEnabled
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -DisableRemediation -File "$PWD\out\sraka.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sraka

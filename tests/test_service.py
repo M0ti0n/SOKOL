@@ -9,14 +9,15 @@ from helper import EXE, expected, remove, same, until, write
 from sova import Sova
 
 KEY = "sova_Zelo-Skrivno-9f3b1c7e"
-TOP = "C:\\SrakaTest"
+TOP = "C:\\Preizkus risb"
 PROGRAM, DATA = "C:\\Program Files\\Sraka", "C:\\ProgramData\\Sraka"
 INSTALLED = PROGRAM + "\\sraka.exe"
 SID = "S-1-5-80-"
+CLEAN = {k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}     # started from PowerShell 7, the older one would not find its own commands
 
 
 def cmd(*a, ok=True):
-    r = subprocess.run(a, capture_output=True, stdin=subprocess.DEVNULL, timeout=120)
+    r = subprocess.run(a, capture_output=True, stdin=subprocess.DEVNULL, timeout=120, env=CLEAN)
     t = r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
     if ok and r.returncode:
         raise AssertionError(f"{a} -> {r.returncode}: {t}")
@@ -76,13 +77,13 @@ class Installed(unittest.TestCase):
     def test_01_not_an_administrator(self):
         out = TOP + "\\prenos\\out.txt"
         cmd("icacls", TOP + "\\prenos", "/grant", "*S-1-5-19:(OI)(CI)M")          # "local service": an account without an administrator's rights
-        cmd("schtasks", "/create", "/f", "/tn", "SrakaTest", "/sc", "once", "/st", "00:00", "/ru", "NT AUTHORITY\\LOCAL SERVICE", "/tr", f"cmd /c {self.exe} setup > {out}")
+        cmd("schtasks", "/create", "/f", "/tn", "Preizkus", "/sc", "once", "/st", "00:00", "/ru", "NT AUTHORITY\\LOCAL SERVICE", "/tr", f'cmd /c ""{self.exe}" setup > "{out}""')
         try:
-            cmd("schtasks", "/run", "/tn", "SrakaTest")
+            cmd("schtasks", "/run", "/tn", "Preizkus")
             until(lambda: "Zaženi kot skrbnik" in pathlib.Path(out).read_text("utf-8"), 30, "the message")
             self.assertIsNone(service())
         finally:
-            cmd("schtasks", "/delete", "/f", "/tn", "SrakaTest")
+            cmd("schtasks", "/delete", "/f", "/tn", "Preizkus")
 
     def test_01b_downloaded_file(self):
         """A file with the mark that browsers give to downloads, started from PowerShell; then the way the guide describes."""

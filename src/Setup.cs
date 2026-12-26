@@ -402,12 +402,12 @@ static partial class Setup
 
     // ---- status -------------------------------------------------------------------------------------------------------
 
-    static string When(JsonElement j, string name)
+    static string When(JsonElement j, string name, bool ago = true)
     {
-        if (j.GetProperty(name).ValueKind == JsonValueKind.Null) return "še ne";
+        if (j.GetProperty(name).ValueKind == JsonValueKind.Null) return "od zagona SRAKE še ne";
         var t = j.GetProperty(name).GetDateTime().ToLocalTime();
-        var ago = DateTime.Now - t;
-        return $"{t:d. M. yyyy} ob {t:H:mm:ss}" + (ago.TotalSeconds < 90 ? " (pravkar)" : ago.TotalMinutes < 90 ? $" (pred {ago.TotalMinutes:0} min)" : "");
+        var past = DateTime.Now - t;
+        return $"{t:d. M. yyyy} ob {t:H:mm:ss}" + (!ago ? "" : past.TotalSeconds < 90 ? " (pravkar)" : past.TotalMinutes < 90 ? $" (pred {past.TotalMinutes:0} min)" : "");
     }
 
     /// <summary>Returns 0 when everything is in order, 1 when something is not.</summary>
@@ -417,7 +417,7 @@ static partial class Setup
         if (Scm.State() is not { } st) throw new SayException("SRAKA ni nameščena. Namesti jo ukaz »sraka setup«.");
         if (st.State != 4)
         {
-            Console.WriteLine(st.State is 2 or 3 ? "SRAKA se pravkar zaganja ali ustavlja. Poskusi čez pol minute." : "SRAKA NE TEČE. Po napaki jo Windows sam zažene čez eno minuto. Če je ne, zaženi ta ukaz:\n  Start-Service Sraka");
+            Console.WriteLine(st.State is 2 or 3 ? "SRAKA se pravkar zaganja ali ustavlja. Poskusi čez pol minute." : "SRAKA NE TEČE. Po napaki jo Windows sam zažene čez eno minuto. Če se to ne zgodi, zaženi ta ukaz:\n  Start-Service Sraka");
             return 1;
         }
         if (ReadStatus(st.Pid) is not { } j) { Console.WriteLine("SRAKA teče, a stanja še ni zapisala. Poskusi čez nekaj sekund."); return 1; }
@@ -444,7 +444,7 @@ static partial class Setup
             {
                 var x = f.GetProperty(t);
                 if (x.GetProperty("now").GetString() is { Length: > 0 } now) { good = false; Console.WriteLine($"  NAPAKA od {When(x, "at")}: {now}"); }
-                else if (x.GetProperty("last").GetString() is { Length: > 0 } l && string.CompareOrdinal(x.GetProperty("at").GetString(), at) > 0) (last, at) = ($"{l} (rešeno; začelo se je {When(x, "at")})", x.GetProperty("at").GetString()!);
+                else if (x.GetProperty("last").GetString() is { Length: > 0 } l && string.CompareOrdinal(x.GetProperty("at").GetString(), at) > 0) (last, at) = ($"{l} (rešeno; začelo se je {When(x, "at", false)})", x.GetProperty("at").GetString()!);
             }
             Say("zadnja težava", last.Length > 0 ? last : "ni je bilo");
         }
