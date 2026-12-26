@@ -74,17 +74,28 @@ class Installed(unittest.TestCase):
         return t
 
     def test_01_not_an_administrator(self):
-        cmd("net", "user", "srakatest", "Dolgo-1234-x", "/add")
+        out = TOP + "\\prenos\\out.txt"
+        cmd("icacls", TOP + "\\prenos", "/grant", "*S-1-5-19:(OI)(CI)M")          # "local service": an account without an administrator's rights
+        cmd("schtasks", "/create", "/f", "/tn", "SrakaTest", "/sc", "once", "/st", "00:00", "/ru", "NT AUTHORITY\\LOCAL SERVICE", "/tr", f"cmd /c {self.exe} setup > {out}")
         try:
-            out = TOP + "\\prenos\\out.txt"
-            cmd("icacls", TOP + "\\prenos", "/grant", "*S-1-5-32-545:(OI)(CI)M")
-            cmd("powershell", "-NoProfile", "-Command", "$c = New-Object PSCredential 'srakatest', (ConvertTo-SecureString 'Dolgo-1234-x' -AsPlainText -Force); "
-                f"Start-Process '{self.exe}' setup -Credential $c -WorkingDirectory C:\\ -Wait -RedirectStandardOutput '{out}'")
-            with open(out, encoding="utf-8") as f:
-                self.assertIn("Zaženi kot skrbnik", f.read())
+            cmd("schtasks", "/run", "/tn", "SrakaTest")
+            until(lambda: "Zaženi kot skrbnik" in open(out, encoding="utf-8").read(), 30, "the message")
             self.assertIsNone(service())
         finally:
-            cmd("net", "user", "srakatest", "/delete")
+            cmd("schtasks", "/delete", "/f", "/tn", "SrakaTest")
+
+    def test_01b_downloaded_file(self):
+        """A file with the mark that browsers give to downloads, started from PowerShell; then the way the guide describes."""
+        with open(self.exe + ":Zone.Identifier", "w") as f:
+            f.write("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=https://github.com/\r\n")
+        c = ["powershell", "-NoProfile", "-Command", f"[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '{self.exe}' check '{self.d}'"]
+        t = cmd(*c)
+        print("    | " + t.strip().replace("\r", "").replace("\n", "\n    | "))
+        self.assertIn("risb: 30,", t)
+        self.assertIn("Nič ni bilo poslano", t)
+        cmd("powershell", "-NoProfile", "-Command", f"Unblock-File '{self.exe}'")
+        self.assertFalse(os.path.exists(self.exe + ":Zone.Identifier"))
+        self.assertIsNone(service())
 
     def test_02_setup_in_a_real_console(self):
         """Typed as a person types it. SOVA is there; the service may not read the folder, so the setup offers the right."""
