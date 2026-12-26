@@ -1,0 +1,300 @@
+"""Tests 11, 12 and 13 of docs/PLAN.md on a real Windows: setup, the service, updating, uninstall. Needs an administrator.
+
+It installs and removes the service "Sraka", so it must never run on a server where SRAKA is really used."""
+import ctypes, hashlib, json, os, re, shutil, subprocess, sys, time, unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from console import Screen
+from helper import EXE, expected, remove, same, until, write
+from sova import Sova
+
+KEY = "sova_Zelo-Skrivno-9f3b1c7e"
+TOP = "C:\\SrakaTest"
+PROGRAM, DATA = "C:\\Program Files\\Sraka", "C:\\ProgramData\\Sraka"
+INSTALLED = PROGRAM + "\\sraka.exe"
+SID = "S-1-5-80-"
+
+
+def cmd(*a, ok=True):
+    r = subprocess.run(a, capture_output=True)
+    t = r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
+    if ok and r.returncode:
+        raise AssertionError(f"{a} -> {r.returncode}: {t}")
+    return t
+
+
+def sraka(exe, *a, lines=(), code=0):
+    r = subprocess.run([exe, *a], input="".join(x + "\n" for x in lines).encode(), capture_output=True, timeout=400)
+    t = r.stdout.decode("utf-8") + r.stderr.decode("utf-8")
+    print("    | " + t.strip().replace("\r", "").replace("\n", "\n    | "))
+    assert KEY not in t, "the key is on the screen"
+    assert code is None or r.returncode == code, f"{a} -> {r.returncode}"
+    return t
+
+
+def service():
+    """(state, pid) or None"""
+    t = cmd("sc.exe", "queryex", "Sraka", ok=False)
+    m = re.search(r"STATE\s+: (\d)", t), re.search(r"PID\s+: (\d+)", t)
+    return (int(m[0][1]), int(m[1][1])) if m[0] else None
+
+
+class Installed(unittest.TestCase):
+    """One long story, in the order of the names."""
+
+    @classmethod
+    def setUpClass(cls):
+        if service() or os.path.exists(DATA):
+            raise unittest.SkipTest("SRAKA is installed here")
+        shutil.rmtree(TOP, ignore_errors=True)
+        cls.exe = TOP + "\\prenos\\sraka.exe"
+        os.makedirs(TOP + "\\prenos")
+        shutil.copy(EXE, cls.exe)
+        cls.d = TOP + "\\Naročila"
+        for i in range(30):
+            write(f"{cls.d}\\2026\\N26-000{i % 3} Stroj\\RISBE\\{i}.dwg")
+        write(cls.d + "\\2026\\ponudba.pdf")
+        # only administrators may read it, as a folder can be on a real server
+        cmd("icacls", cls.d, "/inheritance:r", "/grant", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F")
+        cls.sova = Sova(KEY)
+
+    @classmethod
+    def tearDownClass(cls):
+        cmd("sc.exe", "stop", "Sraka", ok=False)
+        cmd("sc.exe", "delete", "Sraka", ok=False)
+
+    def log(self):
+        t = ""
+        for n in os.listdir(DATA + "\\log"):
+            with open(f"{DATA}\\log\\{n}", encoding="utf-8") as f:
+                t += f.read()
+        return t
+
+    def test_01_not_an_administrator(self):
+        cmd("net", "user", "srakatest", "Zelo-Dolgo-1234", "/add")
+        try:
+            out = TOP + "\\prenos\\out.txt"
+            cmd("icacls", TOP + "\\prenos", "/grant", "*S-1-5-32-545:(OI)(CI)M")
+            cmd("powershell", "-NoProfile", "-Command", "$c = New-Object PSCredential 'srakatest', (ConvertTo-SecureString 'Zelo-Dolgo-1234' -AsPlainText -Force); "
+                f"Start-Process '{self.exe}' setup -Credential $c -WorkingDirectory C:\\ -Wait -RedirectStandardOutput '{out}'")
+            with open(out, encoding="utf-8") as f:
+                self.assertIn("Zaženi kot skrbnik", f.read())
+            self.assertIsNone(service())
+        finally:
+            cmd("net", "user", "srakatest", "/delete")
+
+    def test_02_setup_in_a_real_console(self):
+        """Typed as a person types it. SOVA is there; the service may not read the folder, so the setup offers the right."""
+        s = Screen(f'"{self.exe}" setup')
+        s.wait("Naslov SOVE")
+        s.type("192.168.1.10")
+        s.wait("mora biti takšen")
+        s.wait("Naslov SOVE")
+        s.type(self.sova.url)
+        s.wait("ni šifrirana")
+        s.wait("se ne vidi)")
+        s.type("geslo")
+        s.wait("se začne s")
+        s.wait("se ne vidi)")
+        s.type(KEY)
+        s.wait("vneseno, znakov: " + str(len(KEY)))
+        s.wait("Mapa:")
+        s.type(TOP + "\\Naročilo")                     # a mistake
+        s.wait("Preveri črkovanje")
+        s.wait("Mapa:")
+        s.type(self.d)
+        s.wait("[narocila]")
+        s.type("")
+        s.wait("(Enter = ne)")
+        s.type("")
+        s.wait("[RISBE]")
+        s.type("")
+        s.wait("[02:00]")
+        s.type("")
+        s.wait("sprejme ključ")
+        s.wait("Ga izvedem?")
+        s.type("d")
+        s.wait("zdaj v redu")
+        s.wait("Nameščeno")
+        self.assertEqual(s.end(), 0)
+        print("    | " + re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07", "", s.text).replace("\r", "").replace("\n", "\n    | "))
+        self.assertNotIn(KEY, s.text)
+        self.assertNotIn(KEY[5:12], s.text)
+        same(self.sova, self.d, 10)
+        self.assertEqual(len(self.sova.files("narocila")), 30)
+
+    def test_03_how_it_is_installed(self):
+        c = cmd("sc.exe", "qc", "Sraka")
+        self.assertRegex(c, r"START_TYPE\s+: 2\s+AUTO_START\s*\n")
+        self.assertRegex(c, r"SERVICE_START_NAME\s*: NT SERVICE\\Sraka")
+        self.assertIn(f'"{INSTALLED}" service', c)
+        f = cmd("sc.exe", "qfailure", "Sraka")
+        self.assertEqual(len(re.findall(r"RESTART -- Delay = 60000", f)), 3, f)
+        self.assertRegex(cmd("sc.exe", "qfailureflag", "Sraka"), r"(?i)failure_actions_on_nonstop\w*\s*: *(true|1)")
+        p = cmd("powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process -Filter 'ProcessId=%d' | Invoke-CimMethod -MethodName GetOwner).User" % service()[1])
+        self.assertEqual(p.strip(), "Sraka")
+        # who may read the settings
+        a = cmd("powershell", "-NoProfile", "-Command", f"(Get-Acl '{DATA}\\settings.json').Access | % {{ $_.IdentityReference.Value + '=' + $_.FileSystemRights }}")
+        l = sorted(x.strip() for x in a.splitlines() if x.strip())
+        self.assertEqual(len(l), 3, l)
+        self.assertTrue(any(x.startswith("NT SERVICE\\Sraka=ReadAndExecute") for x in l), l)
+        self.assertEqual(sorted(x.split("=")[0] for x in l), ["BUILTIN\\Administrators", "NT AUTHORITY\\SYSTEM", "NT SERVICE\\Sraka"])
+        # the right on the drawings: only names of folders and files, nothing on the files themselves
+        self.assertRegex(cmd("icacls", self.d), r"NT SERVICE\\Sraka:\(CI\)\(RX\)")
+        self.assertNotIn("Sraka", cmd("icacls", self.d + "\\2026\\ponudba.pdf"))
+        with open(DATA + "\\settings.json", encoding="utf-8") as x:
+            t = x.read()
+        self.assertNotIn(KEY, t)
+        self.assertNotIn(KEY, self.log())
+        # it opens no port
+        self.assertNotRegex(cmd("netstat", "-ano"), r"LISTENING\s+%d\s" % service()[1])
+        self.assertNotRegex(cmd("netstat", "-ano", "-p", "UDP"), r"\*:\*\s+%d\s" % service()[1])
+
+    def test_04_changes_arrive(self):
+        write(self.d + "\\2026\\N26-0001 Stroj\\RISBE\\nova.pdf", "123")
+        until(lambda: "2026/N26-0001 Stroj/RISBE/nova.pdf" in self.sova.files("narocila"), 5)
+        os.rename(self.d + "\\2026\\N26-0001 Stroj", self.d + "\\2026\\N26-0001 Peč")
+        until(lambda: self.sova.files("narocila") == expected(self.d), 5)
+
+    def test_05_status(self):
+        time.sleep(2.5)
+        t = sraka(self.exe, "status")
+        for x in ("teče od", self.d, "v SOVI: narocila", "31", "ni je bilo"):
+            self.assertIn(x, t)
+
+    def test_06_killed_and_running_again(self):
+        old = service()[1]
+        for i in range(2):                               # also the second time
+            cmd("taskkill", "/F", "/PID", str(service()[1]))
+            t = until(lambda: service()[0] == 4 and service()[1] not in (0, old), 100, "running again", 0.5)
+            print(f"    running again after {t:.0f} s")
+            old = service()[1]
+            write(self.d + f"\\2026\\po napaki {i}.dwg")
+            same(self.sova, self.d, 20)
+
+    def test_07_stops_quickly(self):
+        self.sova.trouble = lambda m: ("slow", 25)      # in the middle of a request
+        write(self.d + "\\2026\\pocasi.dwg")
+        time.sleep(5)
+        t = time.time()
+        cmd("net", "stop", "Sraka")
+        self.assertLess(time.time() - t, 10)
+        self.assertEqual(service()[0], 1)
+        self.sova.trouble = None
+        time.sleep(65)
+        self.assertEqual(service()[0], 1, "an ordinary stop is not a failure")
+        self.assertIn("NE TEČE", sraka(self.exe, "status", code=1))
+
+    def test_08_starts_without_sova_and_folder(self):
+        self.sova.off()
+        os.rename(self.d, TOP + "\\stran")
+        write(TOP + "\\stran\\2026\\medtem.dwg")
+        cmd("net", "start", "Sraka")
+        time.sleep(15)
+        self.assertEqual(service()[0], 4)
+        t = sraka(self.exe, "status", code=1)
+        self.assertIn(f"Mape {self.d} ni.", t)
+        os.rename(TOP + "\\stran", self.d)
+        until(lambda: "SOVA ne odgovarja na " + self.sova.url in sraka(self.exe, "status", code=None), 60, "status", 5)
+        self.sova.on()
+        same(self.sova, self.d, 60)
+        until(lambda: subprocess.run([self.exe, "status"], capture_output=True).returncode == 0, 10, "all right again", 1)
+        self.assertIn("rešeno", sraka(self.exe, "status"))
+
+    def test_09_event_log(self):
+        t = cmd("powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Sraka'} | % Message")
+        for x in ("teče.", "se je ustavila", "ne odgovarja"):
+            self.assertIn(x, t)
+        self.assertNotIn("cannot be found", t)
+
+    def test_10_update(self):
+        """A newer file: here the same one with something added at the end."""
+        new = TOP + "\\prenos\\nova.exe"
+        shutil.copy(self.exe, new)
+        with open(new, "ab") as f:
+            f.write(b"newer")
+        with open(DATA + "\\settings.json", encoding="utf-8") as f:
+            before = json.load(f)
+        old = service()[1]
+        t = sraka(new, "setup", lines=[""] * 6)          # Enter keeps everything
+        self.assertIn("Ustavljam storitev", t)
+        self.assertIn("Nameščeno", t)
+        self.assertEqual(*(hashlib.sha256(open(x, "rb").read()).hexdigest() for x in (new, INSTALLED)))
+        self.assertFalse(os.path.exists(INSTALLED + ".new"))
+        with open(DATA + "\\settings.json", encoding="utf-8") as f:
+            after = json.load(f)
+        self.assertNotEqual(before.pop("key"), "")
+        after.pop("key")
+        self.assertEqual(before, after)
+        self.assertNotEqual(service()[1], old)
+        write(self.d + "\\po posodobitvi.dwg")
+        same(self.sova, self.d, 10)
+
+    def test_11_second_folder_through_a_group(self):
+        """A local group may already read the folder: the service is only added to it. Run from the installed copy."""
+        e = TOP + "\\Arhiv"
+        write(e + "\\stara.dwg")
+        cmd("net", "localgroup", "Risbe branje", "/add")
+        cmd("icacls", e, "/inheritance:r", "/grant", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "Risbe branje:(OI)(CI)RX")
+        t = sraka(INSTALLED, "setup", lines=["", "", "", e, "arhiv-star", "", "", "", "d"])
+        self.assertIn("Skupina »Risbe branje«", t)
+        until(lambda: self.sova.files("arhiv-star") == expected(e), 20)
+        same(self.sova, self.d, 10)
+        self.assertIn("Sraka", cmd("net", "localgroup", "Risbe branje"))
+        self.assertNotIn("Sraka", cmd("icacls", e))
+
+    def test_12_a_folder_is_taken_off(self):
+        t = sraka(self.exe, "setup", lines=["", "", "-", "", "", "", ""])
+        self.assertIn("Jemljem nazaj pravico", t)
+        self.assertNotIn("Sraka", cmd("icacls", self.d))
+        until(lambda: len(json.load(open(DATA + "\\log\\status.json", encoding="utf-8"))["folders"]) == 1, 10)
+
+    def test_13_uninstall_leaves_nothing(self):
+        """From the installed copy, which cannot delete itself."""
+        before = expected(self.d), expected(TOP + "\\Arhiv")
+        t = sraka(INSTALLED, "uninstall", lines=["d", "d"])
+        self.assertIn("SRAKA je odstranjena", t)
+        self.nothing_left()
+        self.assertNotIn("Sraka", cmd("net", "localgroup", "Risbe branje"))
+        cmd("net", "localgroup", "Risbe branje", "/delete")
+        self.assertEqual(before, (expected(self.d), expected(TOP + "\\Arhiv")))
+        left = [n for n in os.listdir("C:\\Windows\\Temp") if n.startswith("sraka-")]
+        self.assertEqual(len(left), 1)
+        k = cmd("reg", "query", "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager", "/v", "PendingFileRenameOperations")
+        self.assertIn(left[0], k, "Windows does not know that it has to delete it")
+
+    def nothing_left(self):
+        self.assertIsNone(service())
+        self.assertFalse(os.path.exists(PROGRAM))
+        self.assertFalse(os.path.exists(DATA))
+        self.assertNotIn("Sraka", cmd("reg", "query", "HKLM\\SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application"))
+        for x in (self.d, TOP + "\\Arhiv"):
+            self.assertNotRegex(cmd("icacls", x), "Sraka|" + SID)
+
+    def test_14_without_sova_and_keeping_the_settings(self):
+        """SOVA has no part for SRAKA yet: the setup can be finished all the same. Uninstall from the downloaded file."""
+        self.sova.off()
+        first = [self.sova.url, KEY, self.d, "", "", "", ""]
+        t = sraka(self.exe, "setup", lines=first + ["n"], code=1)
+        self.assertIn("Nič ni bilo spremenjeno", t)
+        self.assertIsNone(service())
+        t = sraka(self.exe, "setup", lines=first + ["d", "d"])
+        self.assertIn("SOVA ne odgovarja", t)
+        self.assertEqual(service()[0], 4)
+        t = sraka(self.exe, "uninstall", lines=["d", "n"])
+        self.assertIn("ostali", t)
+        self.assertIsNone(service())
+        self.assertFalse(os.path.exists(PROGRAM))
+        self.assertTrue(os.path.exists(DATA + "\\settings.json"))
+        self.assertNotRegex(cmd("icacls", self.d), "Sraka|" + SID)
+        # and again, with the kept settings and Enter; one more question because of SOVA, one because of the right
+        self.sova.on()
+        self.sova.live.clear()
+        sraka(self.exe, "setup", lines=[""] * 6 + ["d"])
+        same(self.sova, self.d, 20)
+        sraka(self.exe, "uninstall", lines=["d", "d"])
+        self.nothing_left()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2, failfast=True)
