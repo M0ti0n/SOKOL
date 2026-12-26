@@ -52,6 +52,12 @@ On a GitHub runner with Windows Server 2025 and 4 processor cores, 200,000 drawi
 
 | | |
 |---|---|
-MEASURED
+| first list made | 10.9 s |
+| SOVA has the whole list | 13 s after the start |
+| memory in use afterwards (working set) | 60 MB |
+| private memory afterwards | 44 MB |
+| most memory at any time (peak working set) | 164 MB |
+| processor when nothing happens | 0.21 % of one core |
+| a new drawing is in SOVA after | 2.6 s |
 
-A server with ordinary hard disks can need longer for the first list. `sraka check` tells how long, before anything is installed.
+These are the highest numbers of several runs; the first list took between 7 and 11 seconds. A server with ordinary hard disks can need longer for the first list. `sraka check` tells how long, before anything is installed.
