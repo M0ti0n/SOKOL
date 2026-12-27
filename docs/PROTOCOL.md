@@ -85,7 +85,7 @@ They come after `done`, in the same `run`, and `n` goes on.
 After a minute with nothing else to send:
 
 ```json
-{"v": 1, "kind": "hello", "root": "narocila", "run": "7f3a0c5e9b1d4f2286aa31c07de45b90", "n": 3, "count": 48211, "version": "0.2.0"}
+{"v": 1, "kind": "hello", "root": "narocila", "run": "7f3a0c5e9b1d4f2286aa31c07de45b90", "n": 3, "count": 48211, "version": "0.1.0"}
 ```
 
 - `n` is the number of the **last request that was sent**, not a new one.

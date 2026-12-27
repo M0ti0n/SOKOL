@@ -38,7 +38,7 @@ dotnet publish src -c Release -r win-x64 -o out
 dotnet build pc -c Release -o pcout
 ```
 
-Every push builds and tests in GitHub Actions on Windows Server 2022 and 2025. The `sokol.exe` is attached to the run (artifact `sokol`). Starting the workflow by hand also publishes a release;
+Every push builds and tests in GitHub Actions on Windows Server 2022 and 2025. The `sokol.exe` is attached to the run (artifact `sokol`). Starting the workflow by hand also publishes a release (a pre-release, unless that is switched off there);
 see `CLAUDE.md` before doing that.
 
 ## Testing

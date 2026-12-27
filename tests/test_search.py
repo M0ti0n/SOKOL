@@ -1,4 +1,4 @@
-"""The search of version 0.2.0: what it finds, in which order, while files change, and what it refuses. Run: python tests/test_search.py"""
+"""The search: what it finds, in which order, while files change, and what it refuses. Run: python tests/test_search.py"""
 import json, os, random, sys, tempfile, threading, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

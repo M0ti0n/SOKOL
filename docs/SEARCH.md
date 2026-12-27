@@ -53,7 +53,7 @@ An app on Linux that has the same files mounted puts its own folder in place of 
 
 ## `POST /api/state`
 
-Send `{}`. The answer `{"change": 51234, "listing": false, "version": "0.2.0"}` costs almost nothing. Ask every few seconds, and search again only when `change` is different.
+Send `{}`. The answer `{"change": 51234, "listing": false, "version": "0.1.0"}` costs almost nothing. Ask every few seconds, and search again only when `change` is different.
 
 ## AI: `POST /mcp`
 

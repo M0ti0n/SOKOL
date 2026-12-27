@@ -31,10 +31,11 @@ Vse ukaze na strežniku vpisuješ v **PowerShell kot skrbnik**: v meniju Start v
 
 ### 1. Prenesi program
 
-Na strani repozitorija na GitHubu klikni *Actions*, izberi zadnji zeleni zagon in spodaj pod *Artifacts* prenesi `sokol`. Za to moraš biti prijavljen v GitHub. Ko bo izdana prva različica, bo program
-tudi pod *Releases*, brez prijave.
+Na strani repozitorija na GitHubu desno klikni *Releases*, izberi najnovejšo različico in pod *Assets* prenesi `sokol.zip`. V njej sta oba programa. Prijava ni potrebna.
 
-Preneseš datoteko `sokol.zip`. Pojdi v mapo s prenosi:
+Oznaka *Pre-release* pomeni, da je različica za preizkus. Najprej jo preizkusi po kontrolnem seznamu spodaj.
+
+Pojdi v mapo s prenosi:
 
 ```powershell
 cd $HOME\Downloads
@@ -66,7 +67,7 @@ Izpiše 64 črk in številk. V mapi je tudi `sokol-iskanje.exe`, ki ga potrebuje
 Get-Content .\sokol.exe.sha256
 ```
 
-Začetek vrstice mora biti **enak** kot prej. Isti odtis piše tudi na strani zagona na GitHubu (*Summary*). Če ni enak, datoteke ne zaženi in jo prenesi znova.
+Začetek vrstice mora biti **enak** kot prej. Isti odtis piše tudi na strani različice na GitHubu. Če ni enak, datoteke ne zaženi in jo prenesi znova.
 
 Windows si zapomni, da je datoteka z interneta. Ko si odtis preveril, oznako odstrani:
 
@@ -143,7 +144,7 @@ Na koncu piše **Nameščeno** in pod tem je stanje.
 Pokaže se na primer:
 
 ```
-SOKOL 0.2.2 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
+SOKOL 0.1.0 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
 Iskanje dela. Naslov za okno SOKOL: STREZNIK
 
 D:\Narocila  (kratko ime: narocila)

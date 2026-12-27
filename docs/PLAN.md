@@ -6,7 +6,7 @@ Two programs:
 
 - **`sokol.exe`**, a Windows service on the server with the files. It keeps a live list of all files and folders in the chosen folders, answers searches, and sends the names of the **drawings** to SOVA.
   It never opens, reads, copies or changes a file.
-- **`sokol-iskanje.exe`** (since 0.2.0), a window for the computers, like the program "Everything". It asks the service, and opens a file over the network with the rights of the person who uses it.
+- **`sokol-iskanje.exe`**, a window for the computers, like the program "Everything". It asks the service, and opens a file over the network with the rights of the person who uses it.
 
 Each half can be switched off in the setup: only the search, or only SOVA.
 
@@ -28,7 +28,7 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 
 | Decision | Why |
 |---|---|
-| **0.2.0, decided by the owner:** SOKOL replaces "Everything" for the files on the server | search over all files, a window, open in the usual program. No page for tablets: SOVA and DETEL do that and can ask SOKOL |
+| **Decided by the owner:** SOKOL replaces "Everything" for the files on the server | search over all files, a window, open in the usual program. No page for tablets: SOVA and DETEL do that and can ask SOKOL |
 | No sign-in for the search | as with "Everything" now, everybody in the network can see the names. The setup says so before it asks for folders. Folders that not everybody may see must not be chosen. |
 | The window is a program, not a web page | a web page may not open a file from the network in AutoCAD |
 | The window uses .NET Framework 4.8 | it is a part of Windows 10 and 11: one file below 1 MB, nothing to install |

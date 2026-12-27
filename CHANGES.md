@@ -1,21 +1,11 @@
 # Changes
 
-## 0.2.2 (not released)
+## 0.1.0 (pre-release)
 
-- Window: Ctrl+C copies the files themselves, as in Explorer; Ctrl+Shift+C copies their paths. Several files can be chosen (Ctrl, Shift, Ctrl+A). Ctrl+V in the list searches for the copied text.
+The first version. While it was made, test builds were numbered up to 0.2.2; everything from them is in it.
 
-## 0.2.1 (not released)
-
-- Window: columns can be shown, hidden (right click on a title) and moved (drag a title). A click on a title sorts up, another one down. All of it is remembered.
-- New column "Vrsta" (type), and sorting by it.
-
-## 0.2.0 (not released)
-
-- SOKOL has its own search over all files and folders in the chosen folders.
-- `sokol-iskanje.exe`: a window for the computers, like "Everything". It opens a file in its usual program.
+- `sokol.exe`: a Windows service that keeps a live list of all files and folders in the chosen folders. It starts by itself with the server.
+- `sokol-iskanje.exe`: a window for the computers, like "Everything". It opens a file in its usual program, opens its folder, and copies files or their paths as in Explorer.
+- Columns can be shown, hidden, moved and sorted up or down. The window remembers all of it.
+- Drawings are sent to SOVA (`docs/PROTOCOL.md`). SOVA is optional.
 - Other apps and AI can search too (`docs/SEARCH.md`).
-- SOVA is optional. It still gets only drawings.
-
-## 0.1.0 (not released)
-
-- First version.
