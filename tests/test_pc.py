@@ -437,6 +437,10 @@ public static class Reader {
         self.assertEqual((word(), self.rows(), self.first()), ("n26-0003", 16, chosen))
         self.press(DOWN)
         self.assertEqual(self.first(), chosen + 1)
+        self.press(CTRL, TAB)
+        self.press(CTRL, TAB)
+        self.press(SHIFT, DOWN)                                         # two rows, from the chosen one on
+        self.assertEqual((self.first(), u.SendMessageW(self.part("LISTVIEW"), 0x1032, 0, None)), (chosen + 1, 2))
         self.press(CTRL, SHIFT, TAB)
         self.assertEqual((word(), self.rows()), ("plosca", 20))
         # typed and changed to the other tab at once, before the answer: it does not come into the wrong tab

@@ -41,12 +41,16 @@ namespace Sokol.Pc
         [DllImport("user32", CharSet = CharSet.Unicode)] static extern int RegisterWindowMessageW(string name);
         [DllImport("user32")] static extern bool PostMessageW(IntPtr window, int message, IntPtr w, IntPtr l);
         [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageW(IntPtr window, int message, IntPtr w, string l);
+        [DllImport("user32")] static extern IntPtr SendMessageW(IntPtr window, int message, IntPtr w, IntPtr l);
 
         public static readonly int Show = Environment.OSVersion.Platform == PlatformID.Win32NT ? RegisterWindowMessageW("Sokol.Iskanje.Show") : -1;
         public static void ShowOther() { if (Show != -1) PostMessageW((IntPtr)0xffff, Show, IntPtr.Zero, IntPtr.Zero); }
 
         /// <summary>The grey words in an empty box.</summary>
         public static void Hint(TextBox box, string text) { if (Show != -1) SendMessageW(box.Handle, 0x1501, (IntPtr)1, text); }
+
+        /// <summary>From this row Shift and an arrow choose more.</summary>
+        public static void Mark(ListView list, int row) { if (Show != -1) SendMessageW(list.Handle, 0x1043, IntPtr.Zero, (IntPtr)row); }
 
         /// <summary>The icon that Windows has for this kind of file. The file itself is not touched.</summary>
         public static Bitmap Icon(string extension, bool folder)
@@ -287,22 +291,28 @@ namespace Sokol.Pc
         {
             away = false;
             if (fromTop) old = typing.Enabled;
-            var chosen = new HashSet<string>(AllChosen().ConvertAll(x => x.Folder + "\\" + x.Name));
+            var chosen = new HashSet<string>(AllChosen().ConvertAll(Key));
+            string front = Front();
             CheckShares(a);
-            Fill(a, fromTop ? null : chosen, fromTop ? 0 : -1);
+            if (fromTop) Fill(a, null, null, 0); else Fill(a, chosen, front, -1);
             left.Text = Summary(a) + (box.Text.Trim().Length == 0 ? "" : "  (" + ms + " ms)");
             if (!old && chooseWhenDone) { chooseWhenDone = false; if (a.Items.Count > 0) ToList(); }
         }
 
         /// <summary>Puts an answer into the list. top: this row comes to the top, -1 leaves the place as it is.</summary>
-        void Fill(Answer a, HashSet<string> chosen, int top)
+        void Fill(Answer a, HashSet<string> chosen, string front, int top)
         {
             answer = a;
             list.BeginUpdate();
             list.SelectedIndices.Clear();
             list.VirtualListSize = a.Items.Count;
             if (chosen != null && chosen.Count > 0)
-                for (int i = 0; i < a.Items.Count; i++) if (chosen.Contains(a.Items[i].Folder + "\\" + a.Items[i].Name)) list.SelectedIndices.Add(i);
+                for (int i = 0; i < a.Items.Count; i++)
+                {
+                    string x = Key(a.Items[i]);
+                    if (chosen.Contains(x)) list.SelectedIndices.Add(i);
+                    if (x == front) { list.Items[i].Focused = true; Native.Mark(list, i); }
+                }
             if (top >= 0 && a.Items.Count > 0)
             {
                 if (top > 0) list.EnsureVisible(a.Items.Count - 1);      // from below, so that the row stops at the top
@@ -314,6 +324,9 @@ namespace Sokol.Pc
             note.Text = a.Files == 0 ? (a.Listing ? "SOKOL še dela seznam. Počakaj malo." : "Seznam na strežniku je prazen.") : "Nič ni najdeno. Poskusi z manj besedami.";
             right.Text = (a.Listing ? "Seznam še nastaja: " : "Na seznamu: ") + N(a.Files) + " datotek";
         }
+
+        static string Key(Found f) { return f.Folder + "\\" + f.Name; }
+        string Front() { var x = list.VirtualListSize > 0 ? list.FocusedItem : null; return x != null && x.Index >= 0 && x.Index < answer.Items.Count ? Key(answer.Items[x.Index]) : null; }
 
         string Summary(Answer a) { return box.Text.Trim().Length == 0 ? "Zadnje spremenjeno" : "Najdenih: " + N(a.Count) + (a.Count > a.Items.Count ? ", prikazanih prvih " + N(a.Items.Count) : ""); }
 
@@ -377,7 +390,8 @@ namespace Sokol.Pc
             Keep();
             tab.Old = old || typing.Enabled;
             tab.Answer = away || answer.Files == 0 ? null : answer;
-            tab.Chosen = new HashSet<string>(AllChosen().ConvertAll(x => x.Folder + "\\" + x.Name));
+            tab.Chosen = new HashSet<string>(AllChosen().ConvertAll(Key));
+            tab.Front = Front();
             tab.Top = list.VirtualListSize > 0 && list.TopItem != null ? list.TopItem.Index : 0;
             tab.InList = list.Focused;
         }
@@ -408,7 +422,7 @@ namespace Sokol.Pc
             old = t.Old || t.Answer == null;
             if (server != null && !away)
             {
-                if (t.Answer != null) { Fill(t.Answer, t.Chosen, t.Top); left.Text = Summary(t.Answer); }
+                if (t.Answer != null) { Fill(t.Answer, t.Chosen, t.Front, t.Top); left.Text = Summary(t.Answer); }
                 else { answer = new Answer(); list.SelectedIndices.Clear(); list.VirtualListSize = 0; note.Visible = false; left.Text = ""; }
             }
             if (t.InList && list.VirtualListSize > 0) list.Focus(); else box.Focus();

@@ -15,6 +15,7 @@ namespace Sokol.Pc
         public bool Down, InList, Old = true;                  // Old: the answer is not for these words
         public Answer Answer;                                  // null: never asked, or not to be trusted any more
         public HashSet<string> Chosen = new HashSet<string>();
+        public string Front;                                   // the row from which the arrow keys go on
     }
 
     /// <summary>
