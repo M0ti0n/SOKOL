@@ -256,7 +256,7 @@ sealed class Sender(Folder f, string url, string key)
                 if (sent > 0) Log.Info($"Mapa »{f.Name}«: poslanih sprememb {sent}.");
                 if (Environment.TickCount64 - hello < Quick.Ms(60_000)) continue;
                 int count;
-                lock (f.Gate) { if (f.Full || f.TryPeek(out _)) continue; count = f.Count; }
+                lock (f.Gate) { if (f.Full || f.TryPeek(out _)) continue; count = f.Drawings; }
                 Send("hello", count, hello: true);
                 hello = Environment.TickCount64;
                 again = 0;

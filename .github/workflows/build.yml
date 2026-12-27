@@ -23,19 +23,25 @@ jobs:
           global-json-file: global.json
       - name: Publish one exe
         run: dotnet publish src -c Release -r win-x64 -o out
+      - name: The window for the computers
+        run: |
+          dotnet build pc -c Release -o pcout
+          Copy-Item pcout/sokol-iskanje.exe out
       - name: SHA-256
         shell: pwsh
         run: |
-          if ((Get-ChildItem out).Count -ne 1) { Get-ChildItem out; throw "more than one file" }
-          $h = (Get-FileHash out/sokol.exe -Algorithm SHA256).Hash
-          Set-Content out/sokol.exe.sha256 "$h  sokol.exe"
-          "``sokol.exe``: $([math]::Round((Get-Item out/sokol.exe).Length / 1MB, 1)) MB, SHA-256 ``$h``" >> $env:GITHUB_STEP_SUMMARY
+          if ((Get-ChildItem out).Count -ne 2) { Get-ChildItem out; throw "more than two files" }
+          foreach ($n in "sokol.exe", "sokol-iskanje.exe") {
+            $h = (Get-FileHash "out/$n" -Algorithm SHA256).Hash
+            Set-Content "out/$n.sha256" "$h  $n"
+            "``$n``: $([math]::Round((Get-Item "out/$n").Length / 1MB, 1)) MB, SHA-256 ``$h```n" >> $env:GITHUB_STEP_SUMMARY
+          }
       - name: What Microsoft Defender says
         shell: pwsh
         continue-on-error: true
         run: |
           Get-MpComputerStatus | Format-List AMRunningMode, AntivirusSignatureVersion, RealTimeProtectionEnabled
-          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -DisableRemediation -File "$PWD\out\sokol.exe"
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -DisableRemediation -File "$PWD\out"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sokol
@@ -59,6 +65,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: sokol, path: out }
+      - run: python tests/test_search.py
       - run: python tests/test_list.py
 
   service:
@@ -79,6 +86,25 @@ jobs:
         with: { name: sokol, path: out }
       - run: python tests/test_service.py
 
+  pc:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      SOKOL_EXE: ${{ github.workspace }}\out\sokol.exe
+      SOKOL_PC: ${{ github.workspace }}\out\sokol-iskanje.exe
+      PYTHONUTF8: 1
+      PYTHONUNBUFFERED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: sokol, path: out }
+      - run: python tests/test_pc.py
+
   measure:
     needs: build
     runs-on: windows-2025
@@ -95,7 +121,7 @@ jobs:
 
   release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: [build, list, service, measure]
+    needs: [build, list, service, pc, measure]
     runs-on: windows-2025
     timeout-minutes: 10
     permissions:
@@ -110,7 +136,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $v = ([xml](Get-Content src/Sokol.csproj)).Project.PropertyGroup[0].Version
-          $h = (Get-Content out/sokol.exe.sha256).Split(' ')[0]
-          "SHA-256: ``$h```n`nNavodila: NAVODILA.md" | Set-Content notes.md
-          gh release create "v$v" out/sokol.exe out/sokol.exe.sha256 --target $env:GITHUB_SHA --title "SOKOL $v" --notes-file notes.md
+          "SHA-256:`n`n$(Get-Content out/*.sha256 -Raw)`nNavodila: NAVODILA.md" | Set-Content notes.md
+          gh release create "v$v" (Get-ChildItem out).FullName --target $env:GITHUB_SHA --title "SOKOL $v" --notes-file notes.md
           if ($LASTEXITCODE) { exit 1 }

@@ -23,11 +23,11 @@ static class Ask
         return s.Length > 0 ? s : old;
     }
 
-    public static bool Yes(string what)
+    public static bool Yes(string what, bool usual = false)
     {
         while (true)
         {
-            string s = Line(what + " (d = da, n = ne)", "n").ToLowerInvariant();
+            string s = Line(what + " (d = da, n = ne)", usual ? "d" : "n").ToLowerInvariant();
             if (s is "d" or "da") return true;
             if (s is "n" or "ne") return false;
         }
@@ -85,27 +85,8 @@ static partial class Setup
         Console.WriteLine(again ? "Enter pusti staro vrednost v oglatih oklepajih." : "V oglatih oklepajih je predlog. Enter ga sprejme.");
         Console.WriteLine();
 
-        while (true)
-        {
-            string u = Ask.Line("Naslov SOVE, na primer http://192.168.1.10:8095", s.Url).TrimEnd('/');
-            if (Settings.GoodUrl(u)) { s.Url = u; break; }
-            Console.WriteLine("  Naslov mora biti takšen: http://192.168.1.10:8095");
-        }
-        if (s.Url.StartsWith("http:")) Console.WriteLine("  Opozorilo: povezava http ni šifrirana, zato je ključ v omrežju mogoče prebrati.");
-
-        string key = "";
-        while (true)
-        {
-            string k = Ask.Hidden(s.Key.Length > 0 ? "Ključ iz SOVE (med pisanjem se ne vidi; Enter pusti starega)" : "Ključ iz SOVE (med pisanjem se ne vidi)");
-            if (k.Length == 0 && s.Key.Length > 0)
-            {
-                try { key = Secret.Show(s.Key); break; }
-                catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or FormatException) { s.Key = ""; Console.WriteLine("  Starega ključa ni mogoče prebrati. Vnesi ga znova."); continue; }
-            }
-            if (KeyForm().IsMatch(k)) { key = k; break; }
-            Console.WriteLine("  Ključ se začne s »sova_« in nima presledkov. Naredi ga skrbnik v SOVI.");
-        }
-
+        AskSearch(s, again);
+        string key = AskSova(s, again);
         AskFolders(s);
 
         string inside = Ask.Line("Slike in PDF štejejo samo v mapah s tem imenom (več imen loči z vejico)", string.Join(", ", s.Inside));
@@ -118,16 +99,57 @@ static partial class Setup
         }
 
         Console.WriteLine();
-        TestSova(s, key);
-        s.Key = Secret.Hide(key);
+        if (key.Length > 0) { TestSova(s, key); s.Key = Secret.Hide(key); }
 
         Copy(s);
         foreach (var g in s.Grants.Where(g => !s.Roots.Any(r => r.Path == g.Path)).ToArray()) TakeBack(s, g);     // folders that are not listed any more
         s.Save(Places.Settings);
+        OpenPort(s.Port);
         StartAndWatch(s);
         Rights(s);
         Finish(s);
         return 0;
+    }
+
+    static void AskSearch(Settings s, bool again)
+    {
+        Console.WriteLine("Iskanje: ljudje v omrežju podjetja iščejo po teh mapah z oknom SOKOL na svojem računalniku.");
+        Console.WriteLine("  Vsak v omrežju vidi IMENA vseh map in datotek, tudi brez prijave. Zato izberi samo mape, ki jih smejo videti vsi.");
+        if (!Ask.Yes("Vklopim iskanje?", !again || s.Port != 0)) { s.Port = 0; return; }
+        while (true)
+        {
+            if (int.TryParse(Ask.Line("  Vrata (številka, ki je na tem strežniku še prosta)", (s.Port == 0 ? 8098 : s.Port).ToString()), out int p) && p is >= 1024 and <= 65535) { s.Port = p; return; }
+            Console.WriteLine("  Vpiši številko od 1024 do 65535.");
+        }
+    }
+
+    /// <summary>Returns the key; both are empty without SOVA.</summary>
+    static string AskSova(Settings s, bool again)
+    {
+        while (true)
+        {
+            string u = Ask.Line(s.Url.Length > 0 ? "Naslov SOVE (minus pomeni brez SOVE)" : "Naslov SOVE, na primer http://192.168.1.10:8095 (Enter = brez SOVE)", s.Url).TrimEnd('/');
+            if (u is "" or "-")
+            {
+                if (s.Port == 0) { Console.WriteLine("  Brez iskanja in brez SOVE SOKOL ne bi delal ničesar."); AskSearch(s, false); if (s.Port == 0) continue; }
+                (s.Url, s.Key) = ("", "");
+                return "";
+            }
+            if (Settings.GoodUrl(u)) { s.Url = u; break; }
+            Console.WriteLine("  Naslov mora biti takšen: http://192.168.1.10:8095");
+        }
+        if (s.Url.StartsWith("http:")) Console.WriteLine("  Opozorilo: povezava http ni šifrirana, zato je ključ v omrežju mogoče prebrati.");
+        while (true)
+        {
+            string k = Ask.Hidden(s.Key.Length > 0 ? "Ključ iz SOVE (med pisanjem se ne vidi; Enter pusti starega)" : "Ključ iz SOVE (med pisanjem se ne vidi)");
+            if (k.Length == 0 && s.Key.Length > 0)
+            {
+                try { return Secret.Show(s.Key); }
+                catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or FormatException) { s.Key = ""; Console.WriteLine("  Starega ključa ni mogoče prebrati. Vnesi ga znova."); continue; }
+            }
+            if (KeyForm().IsMatch(k)) return k;
+            Console.WriteLine("  Ključ se začne s »sova_« in nima presledkov. Naredi ga skrbnik v SOVI.");
+        }
     }
 
     [GeneratedRegex(@"^sova_[\x21-\x7e]{1,500}$")]
@@ -136,22 +158,87 @@ static partial class Setup
     static void AskFolders(Settings s)
     {
         var list = new List<Root>();
-        Console.WriteLine("Mape z risbami. Pot je takšna, kot jo vidi ta strežnik, na primer D:\\Narocila");
-        if (s.Roots.Count > 0) Console.WriteLine("  Enter obdrži mapo, minus (-) jo odstrani s seznama. Risb se to ne dotakne.");
+        Console.WriteLine("Mape na tem strežniku. Pot je takšna, kot jo vidi ta strežnik, na primer D:\\Narocila");
+        if (s.Roots.Count > 0) Console.WriteLine("  Enter obdrži mapo, minus (-) jo odstrani s seznama. Datotek se to ne dotakne.");
         foreach (var r in s.Roots)
         {
             string p = Ask.Line("Mapa", r.Path);
             if (p == "-") continue;
-            if (GoodFolder(p, list) is { } full) list.Add(new(p == r.Path ? r.Name : AskName(full, r.Name, list), full));
+            if (GoodFolder(p, list) is { } full) list.Add(new(p == r.Path ? r.Name : AskName(full, r.Name, list), full, AskShare(s, full, p == r.Path ? r.Share : "")));
         }
         while (true)
         {
             string p = Ask.Line(list.Count == 0 ? "Mapa" : "Še ena mapa (Enter = ne)");
             if (p.Length == 0) { if (list.Count > 0) break; continue; }
-            if (GoodFolder(p, list) is { } full) list.Add(new(AskName(full, "", list), full));
+            if (GoodFolder(p, list) is { } full) list.Add(new(AskName(full, "", list), full, AskShare(s, full, "")));
         }
         s.Roots = list;
     }
+
+    /// <summary>How the other computers open this folder. Without it the window can show a file but not open it.</summary>
+    static string AskShare(Settings s, string path, string old)
+    {
+        if (s.Port == 0) return old;
+        string hint = old.Length > 0 ? old : ShareOf(path);
+        if (hint.Length == 0) Console.WriteLine("  Ta mapa ni v skupni rabi ali pa tega ne najdem. Vpiši, kako jo odpreš na drugem računalniku, na primer N:\\ ali \\\\streznik\\Narocila");
+        while (true)
+        {
+            string p = Ask.Line("  Pot do te mape na drugih računalnikih" + (hint.Length == 0 ? " (Enter = je ni)" : ""), hint);
+            if (p.Length == 0) return "";
+            if (ShareForm().IsMatch(p)) return p.Length > 3 ? p.TrimEnd('\\') : p;
+            Console.WriteLine("  Pot mora biti takšna: \\\\streznik\\Narocila ali N:\\");
+        }
+    }
+
+    [GeneratedRegex(@"^(\\\\[^\\/:*?""<>|]+\\[^\\/:*?""<>|]+(\\[^\\/:*?""<>|]+)*\\?|[A-Za-z]:\\([^\\/:*?""<>|]+\\?)*)$")]
+    private static partial Regex ShareForm();
+
+    /// <summary>The path over the network, from the folders that Windows shares. Hidden shares (D$) do not count. The nearest one is the best.</summary>
+    static string ShareOf(string path)
+    {
+        string best = "", at = path.TrimEnd('\\') + '\\';
+        int length = 0;
+        using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Shares");
+        foreach (string name in k?.GetValueNames() ?? [])
+        {
+            if (name.EndsWith('$') || k!.GetValue(name) is not string[] l || l.FirstOrDefault(x => x.StartsWith("Path=")) is not { } p) continue;
+            string shared = p[5..].TrimEnd('\\') + '\\';
+            if (shared.Length <= length || !at.StartsWith(shared, StringComparison.OrdinalIgnoreCase)) continue;
+            (best, length) = ($@"\\{Environment.MachineName}\{name}\{at[shared.Length..]}".TrimEnd('\\'), shared.Length);
+        }
+        return best;
+    }
+
+    /// <summary>Lets the service answer on its port, and lets only addresses of a local network through the firewall.</summary>
+    static void OpenPort(int port)
+    {
+        ClosePort();
+        if (port == 0) return;
+        Console.WriteLine($"Odpiram vrata {port} za omrežje podjetja (požarni zid, pravilo »SOKOL«) ...");
+        if (!Netsh("http", "add", "urlacl", $"url=http://+:{port}/", $"user={Scm.Account}")) Console.WriteLine("  Windows vrat ni dovolil. Glej »sokol status«.");
+        if (!Netsh("advfirewall", "firewall", "add", "rule", "name=SOKOL", "dir=in", "action=allow", "protocol=TCP", $"localport={port}", "remoteip=localsubnet,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"))
+            Console.WriteLine($"  Pravila za požarni zid ni bilo mogoče narediti. Če drugi računalniki SOKOLA ne najdejo, dovoli vrata TCP {port} v požarnem zidu, ki ga uporabljaš.");
+    }
+
+    static void ClosePort()
+    {
+        Netsh("advfirewall", "firewall", "delete", "rule", "name=SOKOL");
+        using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\HTTP\Parameters\UrlAclInfo");
+        foreach (string url in k?.GetValueNames() ?? [])
+        {
+            // Only our own: the permission is for the account of this service.
+            if (k!.GetValue(url) is byte[] b && Contains(b, Scm.Sid.Value)) Netsh("http", "delete", "urlacl", "url=" + url);
+        }
+    }
+
+    static bool Contains(byte[] descriptor, SecurityIdentifier who)
+    {
+        var x = new byte[who.BinaryLength];
+        who.GetBinaryForm(x, 0);
+        return descriptor.AsSpan().IndexOf(x) >= 0;
+    }
+
+    static bool Netsh(params string[] a) => Command(["netsh", .. a], quiet: true);
 
     static string? GoodFolder(string p, List<Root> have)
     {
@@ -335,11 +422,12 @@ static partial class Setup
 
     static string Shown(string[] c) => string.Join(' ', c.Select(x => x.AsSpan().IndexOfAny(" ():\\") >= 0 ? $"\"{x}\"" : x));
 
-    static bool Command(string[] c)
+    static bool Command(string[] c, bool quiet = false)
     {
-        var p = new ProcessStartInfo(Path.Join(Environment.SystemDirectory, c[0] + ".exe")) { UseShellExecute = false };
+        var p = new ProcessStartInfo(Path.Join(Environment.SystemDirectory, c[0] + ".exe")) { UseShellExecute = false, RedirectStandardOutput = quiet };
         foreach (string a in c[1..]) p.ArgumentList.Add(a);
         using var run = Process.Start(p)!;
+        if (quiet) run.StandardOutput.ReadToEnd();
         run.WaitForExit();
         return run.ExitCode == 0;
     }
@@ -398,6 +486,7 @@ static partial class Setup
         Console.WriteLine();
         Console.WriteLine("Nameščeno. SOKOL se odslej zažene sam ob vsakem zagonu strežnika. Stanje pokaže ta ukaz:");
         Console.WriteLine($"  & \"{Places.Exe}\" status");
+        if (s.Port != 0) Console.WriteLine("Na računalnike daj program sokol-iskanje.exe. Ob prvem zagonu vpraša za naslov, ki piše zgoraj.");
     }
 
     // ---- status -------------------------------------------------------------------------------------------------------
@@ -423,24 +512,34 @@ static partial class Setup
         if (ReadStatus(st.Pid) is not { } j) { Console.WriteLine("SOKOL teče, a stanja še ni zapisal. Poskusi čez nekaj sekund."); return 1; }
         bool good = true;
         Console.WriteLine($"SOKOL {j.GetProperty("version").GetString()} teče od {When(j, "started")}");
+        if (j.GetProperty("port").GetInt32() is > 0 and int port)
+        {
+            string bad = j.GetProperty("searchTrouble").GetProperty("now").GetString()!;
+            Console.WriteLine(bad.Length > 0 ? $"NAPAKA: {bad}" : $"Iskanje dela. Naslov za okno SOKOL: {Environment.MachineName}" + (port == 8098 ? "" : $":{port}"));
+            good &= bad.Length == 0;
+        }
+        else Console.WriteLine("Iskanje je izklopljeno. SOKOL samo pošilja imena risb SOVI.");
+        int port2 = j.GetProperty("port").GetInt32();
         foreach (var f in j.GetProperty("folders").EnumerateArray())
         {
             void Say(string a, string b) => Console.WriteLine($"  {a + ":",-26}{b}");
             Console.WriteLine();
-            Console.WriteLine($"{f.GetProperty("path").GetString()}  (v SOVI: {f.GetProperty("name").GetString()})");
+            Console.WriteLine($"{f.GetProperty("path").GetString()}  (kratko ime: {f.GetProperty("name").GetString()})");
             bool listed = f.GetProperty("listed").GetBoolean();
-            Say("risb", N(f.GetProperty("files").GetInt64()) + (listed ? "" : " do zdaj, prvi seznam še nastaja"));
-            Say("zadnji stik s SOVO", When(f, "contact"));
-            Say("ves seznam v SOVI", When(f, "sent"));
-            if (f.GetProperty("pending").GetInt32() is > 0 and int p) Say("čaka na pošiljanje", N(p));
+            bool sova = f.GetProperty("sova").GetBoolean();
+            if (port2 > 0) Say("datotek", N(f.GetProperty("files").GetInt64()) + (listed ? "" : " do zdaj, prvi seznam še nastaja"));
+            Say("od tega risb".Substring(port2 > 0 ? 0 : 8), N(f.GetProperty("drawings").GetInt64()) + (listed || port2 > 0 ? "" : " do zdaj, prvi seznam še nastaja"));
+            if (sova) Say("zadnji stik s SOVO", When(f, "contact"));
+            if (sova) Say("ves seznam v SOVI", When(f, "sent"));
+            if (sova && f.GetProperty("pending").GetInt32() is > 0 and int p) Say("čaka na pošiljanje", N(p));
             Say("zadnja sprememba", When(f, "change"));
             bool night = f.GetProperty("night").ValueKind != JsonValueKind.Null;
             Say("zadnji nočni pregled", When(f, "night") + (night ? $", razlik: {N(f.GetProperty("nightDifferences").GetInt64())}" : ""));
             int u = f.GetProperty("unread").GetInt32();
-            Say("map brez pravice branja", u == 0 ? "0" : $"{N(u)} (njihovih risb ni na seznamu)");
+            Say("map brez pravice branja", u == 0 ? "0" : $"{N(u)} (njihovih datotek ni na seznamu)");
             string last = "";
             string at = "";
-            foreach (string t in (string[])["folderTrouble", "sovaTrouble"])
+            foreach (string t in sova ? (string[])["folderTrouble", "sovaTrouble"] : ["folderTrouble"])
             {
                 var x = f.GetProperty(t);
                 if (x.GetProperty("now").GetString() is { Length: > 0 } now) { good = false; Console.WriteLine($"  NAPAKA od {When(x, "at")}: {now}"); }
@@ -456,13 +555,13 @@ static partial class Setup
     /// <summary>Counts, sends nothing. For the first try before installing, with the rights of the person who runs it.</summary>
     public static int Check(string[] folders)
     {
-        var s = new Settings();
+        var s = new Settings { Port = 1 };                      // count everything
         if (folders.Length == 0 && OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess && File.Exists(Places.Settings)) s = Settings.Load(Places.Settings);
-        else if (folders.Length == 0) folders = [Ask.Line("Mapa z risbami, na primer D:\\Narocila")];
+        else if (folders.Length == 0) folders = [Ask.Line("Mapa, na primer D:\\Narocila")];
         foreach (string p in folders)
         {
             if (!Directory.Exists(p)) throw new SayException($"Mape {p} ni. Preveri črkovanje.");
-            s.Roots.Add(new("mapa", Path.GetFullPath(p)));
+            s.Roots.Add(new("mapa", Path.GetFullPath(p), ""));
         }
         foreach (var r in s.Roots)
         {
@@ -471,7 +570,8 @@ static partial class Setup
             Dictionary<string, int> kinds;
             try { kinds = f.CountOnce(); }
             catch (AwayException e) { throw new SayException(e.Message); }
-            Console.WriteLine($"  risb: {N(f.Count)}, map: {N(f.Dirs)}, čas: {f.FirstSeconds:0.0} s");
+            Console.WriteLine($"  datotek: {N(f.Count)}, od tega risb: {N(f.Drawings)}, map: {N(f.Dirs)}, čas: {f.FirstSeconds:0.0} s");
+            if (kinds.Count > 0) Console.WriteLine("  Risbe po vrstah:");
             foreach (var (k, n) in kinds.OrderByDescending(x => x.Value)) Console.WriteLine($"  {k,-6} {N(n),12}");
             if (f.Unread > 0) Console.WriteLine($"  map, ki jih ti ne smeš brati: {N(f.Unread)}");
         }
@@ -485,7 +585,7 @@ static partial class Setup
     {
         Admin();
         if (Scm.State() == null && !Directory.Exists(Places.Program) && !Directory.Exists(Places.Data)) throw new SayException("SOKOL ni nameščen.");
-        if (!Ask.Yes("Odstranim SOKOLA s tega strežnika? Risb se to ne dotakne")) throw new SayException("Nič ni bilo spremenjeno.");
+        if (!Ask.Yes("Odstranim SOKOLA s tega strežnika? Tvojih datotek se to ne dotakne")) throw new SayException("Nič ni bilo spremenjeno.");
         bool all = Ask.Yes("Izbrišem tudi nastavitve, ključ in dnevnik?");
         Console.WriteLine("Ustavljam in odstranjujem storitev ...");
         Scm.Stop();
@@ -499,6 +599,7 @@ static partial class Setup
             }
             catch (Exception e) when (e is JsonException or FormatException or KeyNotFoundException or InvalidOperationException) { Console.WriteLine("Nastavitve so poškodovane, zato ne vem, ali je treba kakšno pravico vzeti nazaj."); }
         }
+        ClosePort();
         Scm.Delete();
         EventLog.Unregister();
         bool later = false;

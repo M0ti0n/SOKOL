@@ -5,7 +5,7 @@ import faulthandler, hashlib, json, os, pathlib, re, shutil, subprocess, sys, ti
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from console import Screen
-from helper import EXE, expected, remove, same, until, write
+from helper import EXE, ask, expected, remove, same, until, write
 from sova import Sova
 
 KEY = "sova_Zelo-Skrivno-9f3b1c7e"
@@ -57,12 +57,14 @@ class Installed(unittest.TestCase):
         write(cls.d + "\\2026\\ponudba.pdf")
         # only administrators may read it, as a folder can be on a real server
         cmd("icacls", cls.d, "/inheritance:r", "/grant", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F")
+        cmd("net", "share", "Narocila=" + cls.d)
         cls.sova = Sova(KEY)
 
     @classmethod
     def tearDownClass(cls):
         cmd("sc.exe", "stop", "Sokol", ok=False)
         cmd("sc.exe", "delete", "Sokol", ok=False)
+        cmd("net", "share", "Narocila", "/delete", "/y", ok=False)
 
     def setUp(self):
         faulthandler.dump_traceback_later(400, exit=True)     # a test that hangs has to say where
@@ -92,7 +94,7 @@ class Installed(unittest.TestCase):
         c = ["powershell", "-NoProfile", "-Command", f"[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '{self.exe}' check '{self.d}'"]
         t = cmd(*c)
         print("    | " + t.strip().replace("\r", "").replace("\n", "\n    | "))
-        self.assertIn("risb: 30,", t)
+        self.assertIn("datotek: 31, od tega risb: 30,", t)
         self.assertIn("Nič ni bilo poslano", t)
         cmd("powershell", "-NoProfile", "-Command", f"Unblock-File '{self.exe}'")
         self.assertFalse(os.path.exists(self.exe + ":Zone.Identifier"))
@@ -101,6 +103,13 @@ class Installed(unittest.TestCase):
     def test_02_setup_in_a_real_console(self):
         """Typed as a person types it. SOVA is there; the service may not read the folder, so the setup offers the right."""
         s = Screen(f'"{self.exe}" setup')
+        s.wait("Vklopim iskanje?")
+        s.type("")
+        s.wait("[8098]")
+        s.type("80")
+        s.wait("od 1024 do 65535")
+        s.wait("[8098]")
+        s.type("")
         s.wait("Naslov SOVE")
         s.type("192.168.1.10")
         s.wait("mora biti takšen")
@@ -119,6 +128,8 @@ class Installed(unittest.TestCase):
         s.wait("Mapa:")
         s.type(self.d)
         s.wait("[narocila]")
+        s.type("")
+        s.wait("na drugih računalnikih [\\\\" + os.environ["COMPUTERNAME"] + "\\Narocila]")
         s.type("")
         s.wait("(Enter = ne)")
         s.type("")
@@ -161,8 +172,14 @@ class Installed(unittest.TestCase):
             t = x.read()
         self.assertNotIn(KEY, t)
         self.assertNotIn(KEY, self.log())
-        # it opens no port
+        # the only open port is the one for the search, and Windows itself holds it
         self.assertNotRegex(cmd("netstat", "-ano"), r"LISTENING\s+%d\s" % service()[1])
+        self.assertRegex(cmd("netstat", "-ano"), r"TCP\s+0\.0\.0\.0:8098\s.*LISTENING\s+4\s")
+        self.assertIn("NT SERVICE\\Sokol", cmd("netsh", "http", "show", "urlacl", "url=http://+:8098/"))
+        f = cmd("powershell", "-NoProfile", "-Command", "$r = Get-NetFirewallRule -DisplayName SOKOL; $r.Direction; $r.Action; ($r | Get-NetFirewallPortFilter).LocalPort; ($r | Get-NetFirewallAddressFilter).RemoteAddress")
+        self.assertEqual(f.split()[:3], ["Inbound", "Allow", "8098"])
+        self.assertEqual(len(f.split()), 7, f)
+        self.assertNotIn("Any", f)
         self.assertNotRegex(cmd("netstat", "-ano", "-p", "UDP"), r"\*:\*\s+%d\s" % service()[1])
 
     def test_04_changes_arrive(self):
@@ -171,10 +188,17 @@ class Installed(unittest.TestCase):
         os.rename(self.d + "\\2026\\N26-0001 Stroj", self.d + "\\2026\\N26-0001 Peč")
         until(lambda: self.sova.files("narocila") == expected(self.d), 5)
 
+    def test_04b_search(self):
+        code, a = ask(8098, "/api/search", {"q": "n26-0001 pec nova"})
+        self.assertEqual((code, a["found"], a["items"][0]["p"]), (200, 1, "2026/N26-0001 Peč/RISBE/nova.pdf"))
+        self.assertEqual(a["folders"][0]["share"], "\\\\" + os.environ["COMPUTERNAME"] + "\\Narocila")
+        self.assertEqual(ask(8098, "/api/search", {"q": "ponudba"})[1]["found"], 1)       # the search knows it, SOVA does not
+        self.assertNotIn("2026/ponudba.pdf", self.sova.files("narocila"))
+
     def test_05_status(self):
         time.sleep(2.5)
         t = sokol(self.exe, "status")
-        for x in ("teče od", self.d, "v SOVI: narocila", "31", "ni je bilo"):
+        for x in ("teče od", self.d, "kratko ime: narocila", "32", "31", "ni je bilo", "Iskanje dela. Naslov za okno SOKOL: " + os.environ["COMPUTERNAME"]):
             self.assertIn(x, t)
 
     def test_06_killed_and_running_again(self):
@@ -231,7 +255,7 @@ class Installed(unittest.TestCase):
         with open(DATA + "\\settings.json", encoding="utf-8") as f:
             before = json.load(f)
         old = service()[1]
-        t = sokol(new, "setup", lines=[""] * 6)          # Enter keeps everything
+        t = sokol(new, "setup", lines=[""] * 9)          # Enter keeps everything
         self.assertIn("Ustavljam storitev", t)
         self.assertIn("Nameščeno", t)
         self.assertEqual(*(hashlib.sha256(pathlib.Path(x).read_bytes()).hexdigest() for x in (new, INSTALLED)))
@@ -251,7 +275,7 @@ class Installed(unittest.TestCase):
         write(e + "\\stara.dwg")
         cmd("net", "localgroup", "Risbe branje", "/add")
         cmd("icacls", e, "/inheritance:r", "/grant", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "Risbe branje:(OI)(CI)RX")
-        t = sokol(INSTALLED, "setup", lines=["", "", "", e, "arhiv-star", "", "", "", "d"])
+        t = sokol(INSTALLED, "setup", lines=["", "", "", "", "", "", e, "arhiv-star", "N:\\", "", "", "", "d"])
         self.assertIn("Skupina »Risbe branje«", t)
         until(lambda: self.sova.files("arhiv-star") == expected(e), 20)
         same(self.sova, self.d, 10)
@@ -259,7 +283,7 @@ class Installed(unittest.TestCase):
         self.assertNotIn("Sokol", cmd("icacls", e))
 
     def test_12_a_folder_is_taken_off(self):
-        t = sokol(self.exe, "setup", lines=["", "", "-", "", "", "", ""])
+        t = sokol(self.exe, "setup", lines=["", "", "", "", "-", "", "", "", "", ""])
         self.assertIn("Jemljem nazaj pravico", t)
         self.assertNotIn("Sokol", cmd("icacls", self.d))
         until(lambda: len(json.loads(pathlib.Path(DATA + "\\log\\status.json").read_text("utf-8"))["folders"]) == 1, 10)
@@ -283,13 +307,15 @@ class Installed(unittest.TestCase):
         self.assertFalse(os.path.exists(PROGRAM))
         self.assertFalse(os.path.exists(DATA))
         self.assertNotIn("Sokol", cmd("reg", "query", "HKLM\\SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application"))
+        self.assertNotIn(":8098", cmd("netsh", "http", "show", "urlacl"))
+        self.assertNotIn("SOKOL", cmd("netsh", "advfirewall", "firewall", "show", "rule", "name=all"))
         for x in (self.d, TOP + "\\Arhiv"):
             self.assertNotRegex(cmd("icacls", x), "Sokol|" + SID)
 
     def test_14_without_sova_and_keeping_the_settings(self):
         """SOVA has no part for SOKOL yet: the setup can be finished all the same. Uninstall from the downloaded file."""
         self.sova.off()
-        first = [self.sova.url, KEY, self.d, "", "", "", ""]
+        first = ["", "", self.sova.url, KEY, self.d, "", "", "", "", ""]
         t = sokol(self.exe, "setup", lines=first + ["n"], code=1)
         self.assertIn("Nič ni bilo spremenjeno", t)
         self.assertIsNone(service())
@@ -305,8 +331,23 @@ class Installed(unittest.TestCase):
         # and again, with the kept settings and Enter; one more question because of SOVA, one because of the right
         self.sova.on()
         self.sova.live.clear()
-        sokol(self.exe, "setup", lines=[""] * 6 + ["d"])
+        sokol(self.exe, "setup", lines=[""] * 9 + ["d"])
         same(self.sova, self.d, 20)
+        sokol(self.exe, "uninstall", lines=["d", "d"])
+        self.nothing_left()
+
+
+    def test_15_only_the_search(self):
+        """Without SOVA at all, on another port; then the search is switched off and SOVA is on."""
+        t = sokol(self.exe, "setup", lines=["", "8123", "", self.d, "", "", "", "", "", "d"])
+        self.assertIn("Naslov za okno SOKOL: " + os.environ["COMPUTERNAME"] + ":8123", t)
+        self.assertNotIn("stik s SOVO", t)
+        until(lambda: ask(8123, "/api/search", {"q": "ponudba"})[1]["found"] == 1, 10)
+        t = sokol(self.exe, "setup", lines=["n", self.sova.url, KEY, "", "", "", ""])
+        self.assertIn("Iskanje je izklopljeno", t)
+        same(self.sova, self.d, 20)
+        self.assertNotIn(":8123", cmd("netsh", "http", "show", "urlacl"))
+        self.assertRaises(OSError, ask, 8123, "/api/state", {})
         sokol(self.exe, "uninstall", lines=["d", "d"])
         self.nothing_left()
 

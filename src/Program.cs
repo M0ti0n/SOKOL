@@ -3,12 +3,12 @@ using System.Text;
 using Sokol;
 
 const string help = """
-    SOKOL pozna imena risb na tem strežniku in jih sproti sporoča SOVI.
+    SOKOL pozna imena datotek na tem strežniku: išče po njih, risbe pa sproti sporoča SOVI.
 
-      sokol check       prešteje risbe v mapi; ničesar ne pošlje (za prvi preizkus)
+      sokol check       prešteje datoteke v mapi; ničesar ne pošlje (za prvi preizkus)
       sokol setup       namesti, spremeni nastavitve ali posodobi
       sokol status      pokaže, ali vse deluje
-      sokol uninstall   odstrani; risb se ne dotakne
+      sokol uninstall   odstrani; datotek se ne dotakne
     """;
 
 string command = args.FirstOrDefault("").ToLowerInvariant();
@@ -20,7 +20,7 @@ if (command == "service")                                      // started by Win
     bool ran = Service.Run(() =>
     {
         var s = Settings.Load(Places.Settings);
-        App.Start(s, Secret.Show(s.Key));
+        App.Start(s, s.Key.Length > 0 ? Secret.Show(s.Key) : "");
         Log.Mile($"SOKOL {App.Version} teče.");
     });
     if (!ran) Console.WriteLine("Ta ukaz uporablja samo Windows. Poskusi: sokol status");

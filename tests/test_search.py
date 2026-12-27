@@ -1,0 +1,246 @@
+"""The search of version 0.2.0: what it finds, in which order, while files change, and what it refuses. Run: python tests/test_search.py"""
+import json, os, random, sys, tempfile, threading, time, unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from helper import Sokol, ask, expected, free_port, remove, same, until, write
+from sova import Sova
+
+
+class Base(unittest.TestCase):
+    sova = None
+
+    def setUp(self):
+        self.top = os.path.realpath(tempfile.mkdtemp(prefix="sokol-search-"))
+        self.d = os.path.join(self.top, "Narocila")
+        os.mkdir(self.d)
+        self.port = free_port()
+        self.addCleanup(remove, self.top)
+
+    def p(self, *a):
+        return os.path.join(self.d, *a)
+
+    def go(self, sova=False, **k):
+        if sova:
+            self.sova = Sova()
+        s = Sokol(self.d, self.sova.url if sova else "", port=self.port, **k)
+        self.addCleanup(s.stop)
+        until(lambda: self.ask("/api/state")[0] == 200 and not self.ask("/api/state")[1]["listing"], 20, "ready")
+        return s
+
+    def ask(self, path, body=None, **k):
+        try:
+            return ask(self.port, path, body if body is not None else {}, **k)
+        except OSError:
+            return 0, None
+
+    def find(self, q, **k):
+        code, a = self.ask("/api/search", {"q": q, **k})
+        self.assertEqual(code, 200)
+        return [i["p"] for i in a["items"]]
+
+
+class Finding(Base):
+    def test_words(self):
+        for f in ("2026/N26-0001 Peskalni stroj/RISBE/1606-10-02 Plošča.dwg", "2026/N26-0001 Peskalni stroj/RISBE/PDF/1606-10-02 Plošča.pdf", "2026/N26-0001 Peskalni stroj/Ponudba žleb.docx",
+                  "2026/N26-0002 Transporter/RISBE/1607-10-02 Nosilec.dwg", "2025/N25-0412 Zalogovnik/cene.xlsx", "2025/N25-0412 Zalogovnik/slika Ø120.JPG", "README", "Čep.step", "~temp.dwg", ".skrito/a.dwg"):
+            write(self.p(*f.split("/")))
+        s = self.go(shares={"narocila": "\\\\streznik\\Narocila"})
+        one = lambda q, **k: [x.split("/")[-1] for x in self.find(q, **k)]
+        self.assertEqual(sorted(one("plosca")), ["1606-10-02 Plošča.dwg", "1606-10-02 Plošča.pdf"])
+        self.assertEqual(sorted(one("PLOŠČA 1606")), sorted(one("1606 plošča")))
+        self.assertEqual(sorted(one("16061002")), ["1606-10-02 Plošča.dwg", "1606-10-02 Plošča.pdf"])      # numbers in any form
+        self.assertEqual(sorted(one("1606.10.02")), ["1606-10-02 Plošča.dwg", "1606-10-02 Plošča.pdf"])
+        self.assertEqual(one("n26-0001 plosca", kind="cad"), ["1606-10-02 Plošča.dwg"])                    # one word from the folder, one from the name
+        self.assertEqual(one("peskalni zleb"), ["Ponudba žleb.docx"])                                      # not only drawings
+        self.assertEqual(self.find("N26-0001")[0], "2026/N26-0001 Peskalni stroj")                         # the order folder comes first
+        self.assertEqual(one("n260001", kind="folder"), ["N26-0001 Peskalni stroj", "PDF", "RISBE"])
+        self.assertEqual(one("cep"), ["Čep.step"])
+        self.assertEqual(one("o120"), ["slika Ø120.JPG"])
+        self.assertEqual(one("readme"), ["README"])
+        self.assertEqual(one("*.xlsx"), ["cene.xlsx"])
+        self.assertEqual(sorted(one("160?-10-02*.dwg")), ["1606-10-02 Plošča.dwg", "1607-10-02 Nosilec.dwg"])
+        self.assertEqual(one("10-02 !plosca"), ["1607-10-02 Nosilec.dwg"])
+        self.assertEqual(one("dwg !n26-0001"), ["1607-10-02 Nosilec.dwg"])                                 # left out by its folder
+        self.assertEqual(one('"peskalni stroj" .docx'), ["Ponudba žleb.docx"])
+        self.assertEqual(one('"stroj peskalni"'), [])
+        self.assertEqual(one("2026\\N26-0002 nosilec"), ["1607-10-02 Nosilec.dwg"])
+        self.assertEqual(one("temp"), [])
+        self.assertEqual(one("skrito"), [])
+        self.assertEqual(one("ni tega"), [])
+        code, a = self.ask("/api/search", {"q": "nosilec"})
+        self.assertEqual(a["folders"], [{"name": "narocila", "share": "\\\\streznik\\Narocila"}])
+        self.assertEqual((a["found"], a["files"], a["items"][0]["f"], a["items"][0]["s"]), (1, 8, 0, 1))
+        self.assertRegex(a["items"][0]["t"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertEqual(s.status()["folders"][0]["sova"], False)
+
+    def test_order_and_limit(self):
+        for i, (n, size) in enumerate((("b risba.dwg", 5), ("a risba.dwg", 50), ("c risba.dwg", 1), ("risba.dwg", 9))):
+            write(self.p(n), "x" * size)
+            os.utime(self.p(n), (1_700_000_000 + i * 1000,) * 2)
+        write(self.p("risba", "drugo.dwg"))
+        os.utime(self.p("risba", "drugo.dwg"), (1_800_000_000,) * 2)
+        self.go()
+        self.assertEqual(self.find("risba"), ["risba", "risba.dwg", "c risba.dwg", "a risba.dwg", "b risba.dwg", "risba/drugo.dwg"])     # exact, in the name (newest first), in the folder
+        self.assertEqual(self.find("risba", sort="name", kind="cad"), ["a risba.dwg", "b risba.dwg", "c risba.dwg", "risba/drugo.dwg", "risba.dwg"])
+        self.assertEqual(self.find("risba", sort="size", desc=True, kind="cad")[:2], ["a risba.dwg", "risba.dwg"])
+        self.assertEqual(self.find("", limit=2), ["risba/drugo.dwg", "risba.dwg"], "without words: what changed last")
+        code, a = self.ask("/api/search", {"q": "risba", "limit": 1})
+        self.assertEqual((a["found"], len(a["items"])), (6, 1))
+
+    def test_changes_are_found(self):
+        write(self.p("a.txt"))
+        self.go()
+        v = self.ask("/api/state")[1]["change"]
+        write(self.p("Naročilo 7", "nova.txt"))
+        until(lambda: self.find("narocilo 7") == ["Naročilo 7", "Naročilo 7/nova.txt"], 5)
+        self.assertGreater(self.ask("/api/state")[1]["change"], v)
+        os.rename(self.p("Naročilo 7"), self.p("Naročilo 8"))
+        until(lambda: self.find("nova") == ["Naročilo 8/nova.txt"], 5)
+        remove(self.p("Naročilo 8"))
+        until(lambda: self.find("nova") == [] == self.find("narocilo 8"), 5)
+
+    def test_against_a_simple_search(self):
+        """Random names and random words, compared with a slow and simple search written here."""
+        import unicodedata
+        r = random.Random(int(os.environ.get("SOKOL_SEED") or 5))
+        parts = ["Plošča", "NOSILEC", "gred", "1606-10", "02", "Žleb", "N26-0001", "čep", "stroj", "a b", "x"]
+        for i in range(2000):
+            write(self.p(*[" ".join(r.sample(parts, 2)) for _ in range(r.randrange(3))], " ".join(r.sample(parts, r.randrange(1, 4))) + r.choice([".dwg", ".pdf", ".txt", ".xlsx"])))
+        self.go()
+        fold = lambda s: "".join(c for c in unicodedata.normalize("NFD", s.lower()) if not unicodedata.combining(c))
+        files = [fold(p).split("/") for p in expected(self.d, all=True)]
+        for _ in range(150):
+            words = [fold(r.choice(parts + ["dwg", "pdf", "o", "160", "nic"])).split()[0] for _ in range(r.randrange(1, 4))]
+            has = lambda w, n: w in n or (any(c.isdigit() for c in w) and len("".join(filter(str.isalnum, w))) >= 3 and "".join(filter(str.isalnum, w)) in "".join(filter(str.isalnum, n)))
+            want = sum(all(any(has(w, n) for n in f) for w in words) for f in files)
+            code, a = self.ask("/api/search", {"q": " ".join(words)})
+            folders = self.ask("/api/search", {"q": " ".join(words), "kind": "folder"})[1]["found"]
+            self.assertEqual(a["found"] - folders, want, words)
+
+    def test_sova_still_gets_only_drawings(self):
+        for f in ("a.dwg", "ponudba.pdf", "N/RISBE/b.pdf", "N/pogodba.docx"):
+            write(self.p(*f.split("/")))
+        s = self.go(sova=True)
+        same(self.sova, self.d, 20)
+        self.assertEqual(set(self.sova.files("narocila")), {"a.dwg", "N/RISBE/b.pdf"})
+        write(self.p("N", "cene.xlsx"))
+        write(self.p("N", "c.dwg"))
+        os.rename(self.p("a.dwg"), self.p("a.txt"))
+        same(self.sova, self.d, 8)
+        os.rename(self.p("N"), self.p("M"))
+        remove(self.p("M", "RISBE"))
+        same(self.sova, self.d, 8)
+        self.assertEqual(sorted(self.find("", limit=100)), ["M/c.dwg", "M/cene.xlsx", "M/pogodba.docx", "a.txt", "ponudba.pdf"])
+        until(lambda: (s.status()["folders"][0]["files"], s.status()["folders"][0]["drawings"]) == (5, 1), 5)
+        self.assertEqual(self.sova.errors, [])
+        everything = json.dumps(self.sova.history, ensure_ascii=False)
+        for x in ("pogodba", "ponudba", "cene"):
+            self.assertNotIn(x, everything)
+
+
+class Refusing(Base):
+    def test_requests(self):
+        write(self.p("a.dwg"))
+        self.go()
+        self.assertEqual(self.ask("/api/search", {"q": "a"}, headers={"Origin": "http://example.com"})[0], 403)
+        self.assertEqual(self.ask("/mcp", {}, headers={"Origin": "null"})[0], 403)
+        self.assertEqual(self.ask("/api/search", method="GET")[0], 405)
+        self.assertEqual(self.ask("/mcp", method="GET")[0], 405)
+        for path in ("/", "/a.dwg", "/api/files", "/api/search/../../a.dwg", "/C:/Windows/win.ini"):
+            self.assertEqual(self.ask(path)[0], 404, path)
+        for bad in (b"", b"{", b"[]", b"7", b'{"q": 7}', b'{"q": "a", "kind": "exe"}', b'{"q": "a", "sort": "x"}', b'{"q": "a", "limit": "x"}', b'{"q": "a", "desc": 1}', b"\xff\xfe"):
+            self.assertEqual(self.ask("/api/search", bad)[0], 400, bad)
+        self.assertEqual(self.ask("/api/search", b" " * 70_000)[0], 413)
+        for q in ("*" * 400, "?" * 400 + "x", '"', "!", "!!", "a " * 300, "\u0000", "\u030c", "a*" * 200, "\\", "*"):
+            self.assertEqual(self.ask("/api/search", {"q": q})[0], 200, q[:9])
+        self.assertEqual(self.find("a"), ["a.dwg"])
+
+    def test_many_at_once(self):
+        for i in range(3000):
+            write(self.p(f"{i % 50}", f"risba {i}.dwg"))
+        s = self.go()
+        bad = []
+
+        def work(k):
+            for i in range(40):
+                code, a = self.ask("/api/search", {"q": f"risba {k}{i}"})
+                if code != 200 or not all(str(k) in x["p"] for x in a["items"]):
+                    bad.append((code, a))
+
+        l = [threading.Thread(target=work, args=(k,)) for k in range(10)]
+        [t.start() for t in l]
+        for i in range(50):
+            write(self.p("nove", f"{i}.dwg"))
+        [t.join() for t in l]
+        self.assertEqual(bad, [])
+        until(lambda: len(self.find("nove", kind="cad")) == 50, 5)
+        self.assertIsNone(s.p.poll())
+
+    def test_port_is_taken(self):
+        import http.server
+        write(self.p("a.dwg"))
+        other = http.server.HTTPServer(("0.0.0.0", self.port), http.server.BaseHTTPRequestHandler)
+        s = Sokol(self.d, "", port=self.port, quick=10)
+        self.addCleanup(s.stop)
+        until(lambda: s.status() and s.status()["searchTrouble"]["now"], 20, "says so")
+        print("    " + s.status()["searchTrouble"]["now"])
+        self.assertIsNone(s.p.poll())
+        other.server_close()
+        until(lambda: self.ask("/api/state")[0] == 200, 20, "goes on by itself")
+
+
+class Ai(Base):
+    """MCP, both generations."""
+
+    def setUp(self):
+        super().setUp()
+        write(self.p("N26-0001 Stroj", "RISBE", "Plošča.dwg"))
+        self.go(shares={"narocila": "N:\\"})
+
+    def rpc(self, method, params=None, headers=None, id=1):
+        return self.ask("/mcp", {"jsonrpc": "2.0", "method": method, **({"id": id} if id is not None else {}), **({"params": params} if params is not None else {})},
+                        headers={"Accept": "application/json, text/event-stream", **(headers or {})})
+
+    def modern(self, method, params=None, **headers):
+        h = {"MCP-Protocol-Version": "2026-07-28", "Mcp-Method": method, **{k.replace("_", "-"): v for k, v in headers.items()}}
+        return self.rpc(method, {**(params or {}), "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}, h)
+
+    def test_before_2026(self):
+        code, a = self.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}})
+        self.assertEqual((code, a["result"]["protocolVersion"], a["result"]["serverInfo"]["name"]), (200, "2025-06-18", "SOKOL"))
+        self.assertEqual(self.rpc("initialize", {"protocolVersion": "1999-01-01"})[1]["result"]["protocolVersion"], "2025-11-25")
+        self.assertEqual(self.rpc("notifications/initialized", id=None), (202, None))
+        self.assertEqual(self.rpc("ping")[1]["result"], {})
+        t = self.rpc("tools/list")[1]["result"]
+        self.assertEqual([x["name"] for x in t["tools"]], ["search_files"])
+        self.assertNotIn("resultType", t)
+        code, a = self.rpc("tools/call", {"name": "search_files", "arguments": {"query": "plosca", "kind": "cad"}}, id="x")
+        self.assertEqual((code, a["id"], a["result"]["isError"]), (200, "x", False))
+        self.assertIn("N:\\N26-0001 Stroj\\RISBE\\Plošča.dwg", a["result"]["content"][0]["text"])
+        self.assertEqual(self.rpc("resources/list")[1]["error"]["code"], -32601)
+        self.assertEqual(self.rpc("tools/call", {"name": "delete"})[1]["error"]["code"], -32602)
+        self.assertEqual(self.rpc("tools/call", {"name": "search_files", "arguments": {}})[1]["error"]["code"], -32602)
+        self.assertEqual(self.ask("/mcp", b"{")[0], 400)
+
+    def test_2026(self):
+        code, a = self.modern("server/discover")
+        self.assertEqual((code, a["result"]["supportedVersions"], a["result"]["resultType"], a["result"]["capabilities"]), (200, ["2026-07-28"], "complete", {"tools": {}}))
+        t = self.modern("tools/list")[1]["result"]
+        self.assertTrue(t["ttlMs"] >= 0 and t["cacheScope"] in ("public", "private") and t["resultType"] == "complete")
+        self.assertEqual(t["_meta"]["io.modelcontextprotocol/serverInfo"]["name"], "SOKOL")
+        call = {"name": "search_files", "arguments": {"query": "N26-0001"}}
+        for name in ("search_files", "=?base64?c2VhcmNoX2ZpbGVz?="):
+            code, a = self.modern("tools/call", call, Mcp_Name=name)
+            self.assertEqual((code, a["result"]["resultType"]), (200, "complete"))
+            self.assertIn("(folder)", a["result"]["content"][0]["text"])
+        for code, error, args in ((400, -32020, ("tools/call", call)), (404, -32601, ("resources/list",))):
+            c, a = self.modern(*args)
+            self.assertEqual((c, a["error"]["code"]), (code, error))
+        self.assertEqual(self.modern("tools/call", call, Mcp_Name="other")[1]["error"]["code"], -32020)
+        self.assertEqual(self.modern("tools/list", MCP_Protocol_Version="2025-11-25")[1]["error"]["code"], -32020)
+        c, a = self.rpc("tools/list", {"_meta": {"io.modelcontextprotocol/protocolVersion": "2099-01-01"}}, {"MCP-Protocol-Version": "2099-01-01", "Mcp-Method": "tools/list"})
+        self.assertEqual((c, a["error"]["code"], a["error"]["data"]), (400, -32022, {"supported": ["2026-07-28"], "requested": "2099-01-01"}))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

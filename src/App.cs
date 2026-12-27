@@ -13,10 +13,11 @@ static class Quick
 /// <summary>The running program: one thread for each folder, one for its sending, and the status file.</summary>
 static class App
 {
-    public const string Version = "0.1.0";
+    public const string Version = "0.2.0";
     static readonly CancellationTokenSource stop = new();
     static readonly List<Thread> threads = [];
-    static readonly List<(Folder F, Sender S)> parts = [];
+    static readonly List<(Folder F, Sender? S)> parts = [];
+    static Web? web;
     static readonly DateTime started = DateTime.UtcNow;
 
     public static CancellationToken Stopping => stop.Token;
@@ -29,10 +30,15 @@ static class App
         foreach (var r in s.Roots)
         {
             var f = new Folder(r, s);
-            var x = new Sender(f, s.Url, key);
+            var x = s.Url.Length > 0 ? new Sender(f, s.Url, key) : null;
             parts.Add((f, x));
             Go("folder " + r.Name, f.Run);
-            Go("sender " + r.Name, x.Run);
+            if (x != null) Go("sender " + r.Name, x.Run);
+        }
+        if (s.Port != 0)
+        {
+            web = new Web(s, [.. parts.Select(p => p.F)]);
+            Go("search", web.Run);
         }
         Go("status", KeepStatus);
     }
@@ -48,6 +54,7 @@ static class App
     public static void Stop()
     {
         stop.Cancel();
+        web?.Stop();
         long end = Environment.TickCount64 + 5000;
         foreach (var t in threads) t.Join((int)Math.Max(0, end - Environment.TickCount64));
     }
@@ -86,6 +93,8 @@ static class App
             w.WriteString("version", Version);
             w.WriteNumber("pid", Environment.ProcessId);
             Time("started", started);
+            w.WriteNumber("port", web?.Port ?? 0);
+            if (web != null) Bad("searchTrouble", web.Trouble);
             w.WriteStartArray("folders");
             foreach (var (f, s) in parts)
             {
@@ -95,6 +104,7 @@ static class App
                 w.WriteString("access", f.Access);
                 w.WriteBoolean("listed", f.Listed);
                 w.WriteNumber("files", f.Count);
+                w.WriteNumber("drawings", f.Drawings);
                 w.WriteNumber("dirs", f.Dirs);
                 w.WriteNumber("unread", f.Unread);
                 w.WriteNumber("seconds", Math.Round(f.FirstSeconds, 1));
@@ -102,10 +112,14 @@ static class App
                 Time("change", f.LastChange);
                 Time("night", f.LastNight);
                 w.WriteNumber("nightDifferences", f.NightDifferences);
-                Time("contact", s.Contact);
-                Time("sent", s.WholeSent);
                 Bad("folderTrouble", f.Trouble);
-                Bad("sovaTrouble", s.Trouble);
+                w.WriteBoolean("sova", s != null);
+                if (s != null)
+                {
+                    Time("contact", s.Contact);
+                    Time("sent", s.WholeSent);
+                    Bad("sovaTrouble", s.Trouble);
+                }
                 w.WriteEndObject();
             }
             w.WriteEndArray();

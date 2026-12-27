@@ -18,14 +18,16 @@ static class Places
     public static string Log(int i) => Path.Join(Logs, i == 0 ? "sokol.log" : $"sokol.{i}.log");
 }
 
-readonly record struct Root(string Name, string Path);
+/// <summary>A chosen folder. Share is the way other computers open it, for example \\streznik\Narocila or N:\; it can be empty.</summary>
+readonly record struct Root(string Name, string Path, string Share);
 
 /// <summary>A right that the setup gave, so that uninstall can take it back. Group is empty when it was given on the folder itself.</summary>
 readonly record struct Grant(string Path, string Group);
 
 sealed partial class Settings
 {
-    public string Url = "", Key = "";                          // the key is encrypted by Windows for this computer
+    public string Url = "", Key = "";                          // SOVA; empty: without it. The key is encrypted by Windows for this computer
+    public int Port;                                           // where the search answers; 0: there is no search
     public List<Root> Roots = [];
     public List<string> Inside = ["RISBE"];
     public TimeOnly Night = new(2, 0);
@@ -49,11 +51,12 @@ sealed partial class Settings
             Key = j.GetProperty("key").GetString()!,
             Inside = [.. j.GetProperty("inside").EnumerateArray().Select(x => x.GetString()!)],
             Night = TimeOnly.ParseExact(j.GetProperty("night").GetString()!, "HH:mm"),
-            Roots = [.. j.GetProperty("folders").EnumerateArray().Select(x => new Root(x.GetProperty("name").GetString()!, x.GetProperty("path").GetString()!))],
+            Roots = [.. j.GetProperty("folders").EnumerateArray().Select(x => new Root(x.GetProperty("name").GetString()!, x.GetProperty("path").GetString()!, x.TryGetProperty("share", out var h) ? h.GetString()! : ""))],
+            Port = j.TryGetProperty("port", out var o) ? o.GetInt32() : 0,
         };
         if (j.TryGetProperty("grants", out var g))
             s.Grants = [.. g.EnumerateArray().Select(x => new Grant(x.GetProperty("path").GetString()!, x.GetProperty("group").GetString()!))];
-        if (!GoodUrl(s.Url) || s.Roots.Count == 0 || !s.Roots.All(r => GoodName(r.Name))) throw new FormatException("settings");
+        if (s.Url.Length > 0 && !GoodUrl(s.Url) || s.Url.Length == 0 && s.Port == 0 || s.Port is < 0 or > 65535 || s.Roots.Count == 0 || !s.Roots.All(r => GoodName(r.Name))) throw new FormatException("settings");
         return s;
     }
 
@@ -65,8 +68,9 @@ sealed partial class Settings
             w.WriteStartObject();
             w.WriteString("url", Url);
             w.WriteString("key", Key);
+            w.WriteNumber("port", Port);
             w.WriteStartArray("folders");
-            foreach (var r in Roots) { w.WriteStartObject(); w.WriteString("name", r.Name); w.WriteString("path", r.Path); w.WriteEndObject(); }
+            foreach (var r in Roots) { w.WriteStartObject(); w.WriteString("name", r.Name); w.WriteString("path", r.Path); w.WriteString("share", r.Share); w.WriteEndObject(); }
             w.WriteEndArray();
             w.WriteStartArray("inside");
             foreach (string i in Inside) w.WriteStringValue(i);

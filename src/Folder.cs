@@ -42,11 +42,14 @@ sealed class Folder
     readonly string raw;
     readonly HashSet<string> insideNames;
     readonly TimeOnly night;
+    readonly bool all;                                         // for the search: all files. SOVA still gets only the drawings
 
     public readonly Lock Gate = new();
     Node root;
     readonly Queue<Change> pending = new();
-    public int Count { get; private set; }
+    public int Count { get; private set; }                     // files on the list
+    public int Drawings { get; private set; }                  // those that SOVA gets
+    public long Version { get; private set; }                  // goes up with every change of the list
     public int Dirs { get; private set; }
     public int Unread { get; private set; }
     public bool Full { get; private set; } = true;             // the whole list has to be sent
@@ -73,6 +76,7 @@ sealed class Folder
         raw = Disk.Raw(Path);
         insideNames = new(s.Inside, StringComparer.OrdinalIgnoreCase);
         night = s.Night;
+        all = s.Port != 0;
         root = new Node("", null, Path.Split('\\', '/').Any(insideNames.Contains));
         Trouble = new($"Mapa »{Name}«");
     }
@@ -88,15 +92,15 @@ sealed class Folder
         {
             pending.Clear();
             Full = false;
-            var all = new Item[Count];
+            var wanted = new Item[Drawings];
             int i = 0;
             var todo = new Stack<Node>([root]);
             while (todo.TryPop(out var n))
             {
-                if (n.Files != null) foreach (var f in n.Files.Values) all[i++] = new(n, f);
+                if (n.Files != null) foreach (var f in n.Files.Values) if (Rules.Wanted(f.Name, n.Inside)) wanted[i++] = new(n, f);
                 if (n.Kids != null) foreach (var k in n.Kids.Values) todo.Push(k);
             }
-            return all;
+            return wanted;
         }
     }
 
@@ -105,11 +109,42 @@ sealed class Folder
     public int Pending { get { lock (Gate) return pending.Count; } }
     public void NeedFull() { lock (Gate) { Full = true; pending.Clear(); } }
 
+    /// <summary>Goes through the whole list, in memory. A word that is in the name of a folder counts for everything below it.</summary>
+    public void Search(Query q, int number, Hits hits)
+    {
+        lock (Gate)
+        {
+            hits.Total += Count;
+            hits.TotalDirs += Dirs - 1;
+            hits.Version += Version;
+            hits.Listing |= !Listed;
+            var todo = new Stack<(Node, uint)>([(root, 0u)]);
+            while (todo.TryPop(out var x))
+            {
+                var (dir, above) = x;
+                if (dir.Files != null && q.Kind != Kind.Folder)
+                    foreach (var f in dir.Files.Values)
+                        if (Kinds.Is(f.Name, q.Kind) && q.Match(f.Name, above, out int rank) is { } m && m == q.Full) hits.Add(new(dir, f.Name, f.Size, f.Time, number, (byte)rank, false));
+                if (dir.Kids == null) continue;
+                foreach (var k in dir.Kids.Values)
+                {
+                    if (q.Match(k.Name, above, out int rank) is not { } m) continue;       // left out with "!", and everything below it too
+                    if (m == q.Full && (q.Kind == Kind.Folder || q.Kind == Kind.Any && !q.Empty)) hits.Add(new(k, k.Name, 0, 0, number, (byte)rank, true));
+                    todo.Push((k, m));
+                }
+            }
+        }
+    }
+
     // ---- changing the list --------------------------------------------------------------------------------------------
 
+    bool OnList(Node dir, string file) => all || Rules.Wanted(file, dir.Inside);
+
+    void Changed() { Version++; if (Listed) LastChange = DateTime.UtcNow; }
+
+    /// <summary>For SOVA.</summary>
     void Tell(Op op, Node dir, FileRec f = default)
     {
-        if (Listed) LastChange = DateTime.UtcNow;
         if (Full) return;                                      // the whole list goes anyway
         pending.Enqueue(new(op, dir, f));
         if (pending.Count <= MostPending) return;
@@ -128,10 +163,12 @@ sealed class Folder
                 if (old == rec) return false;
                 if (old.Name != rec.Name) DropFile(dir, e.Name);     // only big and small letters differ: for SOVA it is another name
             }
-            if (!dir.Files.ContainsKey(e.Name)) Count++;
+            bool wanted = Rules.Wanted(e.Name, dir.Inside);
+            if (!dir.Files.ContainsKey(e.Name)) { Count++; if (wanted) Drawings++; }
             dir.Files.Remove(e.Name);
             dir.Files[e.Name] = rec;
-            Tell(Op.Put, dir, rec);
+            Changed();
+            if (wanted) Tell(Op.Put, dir, rec);
             return true;
         }
     }
@@ -142,21 +179,23 @@ sealed class Folder
         {
             if (dir.Files == null || !dir.Files.Remove(name, out var old)) return false;
             Count--;
-            Tell(Op.Del, dir, old);
+            Changed();
+            if (Rules.Wanted(old.Name, dir.Inside)) { Drawings--; Tell(Op.Del, dir, old); }
             return true;
         }
     }
 
-    /// <summary>Takes a folder off the list, with everything below it. Returns the number of drawings.</summary>
+    /// <summary>Takes a folder off the list, with everything below it. Returns the number of files.</summary>
     int DropDir(Node dir)
     {
         lock (Gate)
         {
-            int files = 0;
+            int files = 0, drawings = 0;
             var todo = new Stack<Node>([dir]);
             while (todo.TryPop(out var n))
             {
                 files += n.Files?.Count ?? 0;
+                if (n.Files != null) foreach (var f in n.Files.Values) if (Rules.Wanted(f.Name, n.Inside)) drawings++;
                 Dirs--;
                 if (n.Unread) Unread--;
                 if (n.Kids != null) foreach (var k in n.Kids.Values) todo.Push(k);
@@ -164,7 +203,9 @@ sealed class Folder
             dir.Gone = true;
             dir.Up!.Kids!.Remove(dir.Name);
             Count -= files;
-            if (files > 0) Tell(Op.DelDir, dir);
+            Drawings -= drawings;
+            Changed();
+            if (drawings > 0) Tell(Op.DelDir, dir);
             return files;
         }
     }
@@ -176,6 +217,7 @@ sealed class Folder
             var n = new Node(name, up, up.Inside || insideNames.Contains(name));
             (up.Kids ??= new(Rules.Names))[name] = n;
             Dirs++;
+            Changed();
             return n;
         }
     }
@@ -244,7 +286,7 @@ sealed class Folder
         var names = new HashSet<string>(seen.Count, StringComparer.Ordinal);
         foreach (var e in seen)
         {
-            if (!e.IsDir && !Rules.Wanted(e.Name, dir.Inside)) continue;
+            if (!e.IsDir && !OnList(dir, e.Name)) continue;
             names.Add(e.Name);
             if (!first && IsDirty(dir.Of(e.Name)) && !(e.IsDir && dir.Kids?.ContainsKey(e.Name) == true)) continue;   // it has its own turn soon
             if (e.IsDir)
@@ -338,7 +380,7 @@ sealed class Folder
             {
                 if (!last) return;
                 if (kid != null) DropDir(kid);
-                if (Rules.Wanted(x.Name, dir.Inside)) Put(dir, x); else DropFile(dir, x.Name);
+                if (OnList(dir, x.Name)) Put(dir, x); else DropFile(dir, x.Name);
                 return;
             }
             if (kid != null && kid.Name == x.Name)
@@ -479,12 +521,12 @@ sealed class Folder
         if (!Listed)
         {
             // Begin from nothing: an earlier try may have ended in the middle.
-            lock (Gate) { root = new Node("", null, root.Inside); pending.Clear(); Full = true; Count = 0; Dirs = 1; Unread = 0; }
+            lock (Gate) { root = new Node("", null, root.Inside); pending.Clear(); Full = true; Count = Drawings = 0; Dirs = 1; Unread = 0; }
             Compare(root, first: true, big: true);
             CheckMark();
             FirstSeconds = clock.Elapsed.TotalSeconds;
             Listed = true;
-            Log.Info($"Mapa »{Name}«: seznam je narejen. Risb: {Count}, map: {Dirs}, čas: {FirstSeconds:0.0} s, map brez pravice za branje: {Unread}.");
+            Log.Info($"Mapa »{Name}«: seznam je narejen. Datotek: {Count}, risb: {Drawings}, map: {Dirs}, čas: {FirstSeconds:0.0} s, map brez pravice za branje: {Unread}.");
         }
         else
         {
@@ -526,6 +568,7 @@ sealed class Folder
         if (mark == null) throw new AwayException(denied ? DeniedText : GoneText);
         root = new Node("", null, root.Inside);
         Dirs = 1;
+        Count = Drawings = 0;
         var clock = Stopwatch.StartNew();
         Compare(root, first: true, big: true);
         FirstSeconds = clock.Elapsed.TotalSeconds;

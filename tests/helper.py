@@ -1,5 +1,5 @@
 """What the tests share: what the list has to be (worked out here once more, independently of the program), and small tools."""
-import ctypes, json, os, shutil, stat, subprocess, sys, tempfile, time
+import json, os, shutil, socket, stat, subprocess, tempfile, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
 
 WINDOWS = os.name == "nt"
@@ -8,12 +8,15 @@ EXE = os.environ.get("SOKOL_EXE") or os.path.join(HERE, "..", "out", "sokol.exe"
 CAD, PAPER = {".dwg", ".dxf", ".step", ".stp"}, {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff"}
 
 
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def raw(p):
     return "\\\\?\\" + p if WINDOWS and not p.startswith("\\\\?\\") else p
 
 
-def expected(folder, inside=("risbe",)):
-    """the right list: {path: (size, time)}"""
+def expected(folder, inside=("risbe",), all=False):
+    """the right list: {path: (size, time)}. all: every file, as for the search"""
     out = {}
 
     def go(d, rel, paper):
@@ -32,7 +35,7 @@ def expected(folder, inside=("risbe",)):
                         pass
                     continue
                 ext = os.path.splitext(e.name)[1].lower()
-                if ext in CAD or paper and ext in PAPER:
+                if all or ext in CAD or paper and ext in PAPER:
                     # whole seconds, always rounded down (floats would now and then round up)
                     out[p] = (s.st_size, (datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=s.st_mtime_ns // 10**9)).strftime("%Y-%m-%dT%H:%M:%SZ"))
 
@@ -81,10 +84,10 @@ def same(sova, folder, seconds, root="narocila"):
 class Sokol:
     """the program without a service, with its settings in a folder of its own"""
 
-    def __init__(self, folder, url, key="sova_test", quick=1, night="02:00", inside=("RISBE",), roots=None, start=True):
+    def __init__(self, folder, url, key="sova_test", quick=1, night="02:00", inside=("RISBE",), roots=None, start=True, port=0, shares=None):
         self.dir = tempfile.mkdtemp(prefix="sokol-data-")
         with open(os.path.join(self.dir, "settings.json"), "w", encoding="utf-8") as f:
-            json.dump({"url": url, "key": "", "inside": list(inside), "night": night, "folders": [{"name": n, "path": p} for n, p in (roots or {"narocila": folder}).items()]}, f)
+            json.dump({"url": url, "key": "", "port": port, "inside": list(inside), "night": night, "folders": [{"name": n, "path": p, "share": (shares or {}).get(n, "")} for n, p in (roots or {"narocila": folder}).items()]}, f)
         self.env = {**os.environ, "SOKOL_KEY": key, "SOKOL_QUICK": str(quick)}
         self.p = None
         if start:
@@ -115,6 +118,25 @@ class Sokol:
             except (OSError, ValueError):
                 time.sleep(0.1)
         return None
+
+
+def ask(port, path, body, headers=None, method="POST"):
+    """(status, answer) from the search"""
+    b = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
+    r = urllib.request.Request(f"http://127.0.0.1:{port}{path}", b if method != "GET" else None, {"Content-Type": "application/json", **(headers or {})}, method=method)
+    try:
+        with OPENER.open(r, timeout=30) as a:
+            t = a.read()
+            return a.status, json.loads(t) if t else None
+    except urllib.error.HTTPError as e:
+        t = e.read()
+        return e.code, json.loads(t) if t[:1] == b"{" else None
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 def remove(folder):

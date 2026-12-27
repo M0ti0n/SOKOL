@@ -2,10 +2,11 @@
 import json, os, subprocess, sys, tempfile, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from helper import EXE, Sokol, expected, remove, same, until, write
+from helper import Sokol, ask, until, write
 from sova import Sova
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 200_000
+PORT = 8098
 
 
 def usage(pid):
@@ -31,14 +32,14 @@ l = [threading.Thread(target=make, args=(k,)) for k in range(8)]
 print(f"{N} drawings and {N} other files made in {time.time() - t:.0f} s", flush=True)
 
 sova = Sova()
-s = Sokol(d, sova.url)
+s = Sokol(d, sova.url, port=PORT)
 t = time.time()
 until(lambda: sova.files("narocila") is not None, 900, "the whole list", 0.5)
 sent = time.time() - t
 until(lambda: s.status()["folders"][0]["listed"], 10)
 first = s.status()["folders"][0]
 print(f"first list: {first['seconds']} s; SOVA has everything after {sent:.1f} s", flush=True)
-assert first["files"] == N == len(sova.files("narocila"))
+assert first["files"] == 2 * N and first["drawings"] == N == len(sova.files("narocila")), first
 time.sleep(20)
 a = usage(s.p.pid)
 time.sleep(120)
@@ -49,8 +50,18 @@ write(os.path.join(d, "nova.dwg"))
 until(lambda: "nova.dwg" in sova.files("narocila"), 10)
 change = time.time() - t
 assert sova.errors == [], sova.errors
+times = []
+for q in ("p", "pr", "prirobnica", "1606-10", "16061002", "n20-0100 prirobnica", "peskalni stroj", "nicesar takega", "", "*.pdf", "stroj 2020 10"):
+    for sort in ("", "name", "path"):
+        t = time.time()
+        code, x = ask(PORT, "/api/search", {"q": q, "sort": sort, "limit": 1000})
+        times.append(((time.time() - t) * 1000, x["ms"], q, sort, x["found"]))
+        assert code == 200
+times.sort(reverse=True)
+print("slowest searches (whole ms, in the server ms, words, order, found):", *times[:6], sep="\n    ")
+middle = times[len(times) // 2][0]
 print(f"""
-| Measured with {N:,} drawings (and as many other files) | |
+| Measured with {2 * N:,} files, half of them drawings | |
 |---|---|
 | first list made | {first['seconds']} s |
 | SOVA has the whole list | {sent:.0f} s after the start |
@@ -59,8 +70,10 @@ print(f"""
 | most memory at any time (peak working set) | {b[1] / 1e6:.0f} MB |
 | processor when nothing happens | {share:.2f} % of one core |
 | a new drawing is in SOVA after | {change:.1f} s |
+| a search: usual / slowest | {middle:.0f} ms / {times[0][0]:.0f} ms |
 | processor cores of this computer | {os.cpu_count()} |
 """, flush=True)
 s.stop()
-assert b[1] < 300e6, "more than 300 MB"
+assert b[1] < 400e6, "more than 400 MB"
+assert times[0][0] < 1000, "a search takes more than a second"
 assert share < 1, "more than 1 % of the processor"
