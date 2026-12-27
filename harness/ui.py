@@ -1,0 +1,199 @@
+"""What the harness scripts share: driving the window like a person, taking pictures, and measuring whether everything is where it should be."""
+import base64, contextlib, ctypes, io, json, os, subprocess, sys, time, unittest
+from ctypes import wintypes as w
+
+from common import CLEAN, HERE, OUT, note, until      # noqa: F401
+ctypes.windll.user32.SetProcessDPIAware()          # before anything else: all places in real pixels
+import winreg
+import test_pc as t                                # the window driver of the ordinary tests
+
+u, g = t.u, t.g
+MARK = t.MARK
+g.CreateFontW.restype = w.HANDLE
+g.DeleteObject.argtypes = [w.HANDLE]
+u.DrawTextW.argtypes = [w.HANDLE, w.LPCWSTR, ctypes.c_int, ctypes.POINTER(w.RECT), w.UINT]
+u.SendMessageTimeoutW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM, w.UINT, w.UINT, ctypes.POINTER(ctypes.c_size_t)]
+u.SetWindowPos.argtypes = [w.HWND, w.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, w.UINT]
+u.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
+u.GetClientRect.argtypes = [w.HWND, ctypes.POINTER(w.RECT)]
+u.ClientToScreen.argtypes = [w.HWND, ctypes.POINTER(w.POINT)]
+DPI = g.GetDeviceCaps(u.GetDC(None), 88)
+LETTERS = 1.0                                      # how much bigger than usual Windows writes its texts now (class BigLetters in h_ui.py)
+
+
+def shot(h, name):
+    """a picture of a window: a PNG file in the output folder; on GitHub also in the log, from where shots_from_log.py can take it"""
+    b = io.StringIO()
+    with contextlib.redirect_stdout(b):
+        t.picture(h, name)
+    os.makedirs(os.path.join(OUT, "pictures"), exist_ok=True)
+    with open(os.path.join(OUT, "pictures", name + ".png"), "wb") as f:
+        f.write(base64.b64decode(b.getvalue().split()[2]))
+    if os.environ.get("GITHUB_ACTIONS"):
+        print(b.getvalue().strip(), flush=True)
+
+
+def tree(h):
+    r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HERE, "uia.ps1"), "-Window", str(h)], capture_output=True, env=CLEAN, timeout=90)
+    try:
+        return json.loads(r.stdout.decode("utf-8"))
+    except ValueError:
+        raise AssertionError("no answer from UI Automation: " + r.stderr.decode("utf-8", "replace")[:500])
+
+
+def measure(text, points=9, width=None):
+    """(width, height) that this text needs in the font of the window"""
+    dc = u.GetDC(None)
+    f = g.CreateFontW(-round(points * LETTERS * DPI / 72), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI")
+    old = g.SelectObject(dc, f)
+    r = w.RECT(0, 0, width or 0, 0)
+    u.DrawTextW(dc, text, -1, ctypes.byref(r), 0x400 | 0x800 | (0x10 if width else 0x20))       # only measure, "&" is a letter
+    g.SelectObject(dc, old)
+    g.DeleteObject(f)
+    u.ReleaseDC(None, dc)
+    return r.right, r.bottom
+
+
+def client(h):
+    r, p = w.RECT(), w.POINT(0, 0)
+    u.GetClientRect(h, ctypes.byref(r))
+    u.ClientToScreen(h, ctypes.byref(p))
+    return p.x, p.y, p.x + r.right, p.y + r.bottom
+
+
+def inside(a, b, by=1):
+    return a[0] >= b[0] - by and a[1] >= b[1] - by and a[2] <= b[2] + by and a[3] <= b[3] + by
+
+
+def overlap(a, b):
+    x, y = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+    return (x, y) if x > 1 and y > 1 else None
+
+
+def layout(h, headers=True):
+    """All mistakes in the layout of a window, in words. An empty list is good.
+
+    Looked at: is every control inside the window, do two controls lie over each other, is a text longer or higher than its button or label."""
+    e, bad, area = tree(h), [], client(h)
+    skip = set()
+    for x in e:                                     # parts of Windows itself: title bar, scroll bars, the arrow of the list of kinds, rows
+        if x["parent"] in skip or x["type"] in ("TitleBar", "ScrollBar", "Thumb") or x["parent"] >= 0 and e[x["parent"]]["type"] in ("ComboBox", "DataItem", "ListItem", "Edit"):
+            skip.add(x["i"])
+    seen = [x for x in e if x["i"] not in skip and x["box"] and x["i"] and not x["off"] and x["box"][2] > x["box"][0]]
+    say = lambda x: f"{x['type']} »{x['name'][:60]}« {x['box']}"
+    status = {x["i"] for x in e if x["type"] == "StatusBar"}
+    middle = 11 / LETTERS if t.text(h).startswith("SOKOL") and "nastavitve" not in t.text(h) else 9      # the message in the middle has its own size
+    single = [x for x in seen if x["type"] in ("Edit", "ComboBox", "Button", "Text", "CheckBox")]
+    for x in single:
+        if not inside(x["box"], area):
+            bad.append(f"outside the window {area}: {say(x)}")
+    for i, a in enumerate(single):
+        for b in single[i + 1:]:
+            o = overlap(a["box"], b["box"])
+            if o:
+                bad.append(f"lie over each other by {o[0]} x {o[1]} pixels: {say(a)} and {say(b)}")
+    for x in seen:
+        wide, high = x["box"][2] - x["box"][0], x["box"][3] - x["box"][1]
+        if x["type"] == "Button" and x["name"]:
+            a, b = measure(x["name"])
+            if a + 6 > wide or b > high:
+                bad.append(f"text does not fit into the button: needs {a} x {b}, has {wide} x {high}: {say(x)}")
+        elif x["type"] == "Text" and x["parent"] in status and x["name"]:
+            a, b = measure(x["name"])
+            if a > wide + 2:
+                bad.append(f"text at the bottom is cut off: needs {a}, has {wide}: {say(x)}")
+        elif x["type"] == "Text" and x["name"]:
+            a, b = measure(x["name"], middle, width=wide + 2)
+            if a > wide + 2 or b > high + 2:
+                bad.append(f"text does not fit into its place: needs {a} x {b}, has {wide} x {high}: {say(x)}")
+        elif x["type"] == "HeaderItem" and headers:
+            a, b = measure(x["name"])
+            if a + 8 > wide:
+                bad.append(f"column title is cut off: needs {a + 8}, has {wide}: {say(x)}")
+    for i in status:                                # a text for which there was no room is hidden by Windows and then simply missing
+        names = [x["name"] for x in e if x["parent"] == i and x["type"] == "Text" and x["name"] and (x["off"] or not x["box"] or x["box"][2] <= x["box"][0])]
+        if names:
+            bad.append(f"text at the bottom is not shown at all: {names}")
+    return bad
+
+
+def alive(h, ms=3000):
+    """does the window answer (or does Windows write "Not responding")"""
+    r = ctypes.c_size_t()
+    return bool(u.SendMessageTimeoutW(h, 0, 0, 0, 2, ms, ctypes.byref(r)))
+
+
+# The driver of the ordinary tests without its tests: start, type, key, press, mouse, rows, first, dialog, main, part ...
+Driver = type("Driver", (unittest.TestCase,), {k: v for k, v in vars(t.Pc).items() if not k.startswith("test") and k not in ("__dict__", "__weakref__")})
+
+
+class Window(Driver):
+    """62 made-up files behind a network share, a running SOKOL, and the window. Every file that is opened is written into MARK, one line each."""
+    remember = "streznik=127.0.0.1\n"
+
+    def setUp(self):
+        Driver.setUp(self)
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\.sokoltest\\shell\\open\\command") as k:
+            winreg.SetValue(k, "", winreg.REG_SZ, f'"{sys.executable}" -X utf8 -c "import sys; open(r\'{MARK}\', \'a\').write(sys.argv[1] + chr(10))" "%1"')
+        if self.remember is not None:
+            os.makedirs(os.path.dirname(self.memory), exist_ok=True)
+            with open(self.memory, "w", encoding="utf-8") as f:
+                f.write(self.remember)
+        self.addCleanup(self.close_all)
+
+    def close_all(self):
+        subprocess.run(["taskkill", "/F", "/IM", "sokol-iskanje.exe"], capture_output=True)
+
+    def open(self, rows=62):
+        self.start()
+        until(lambda: self.rows() == rows, 30, "the window with all files")
+        return self.main()
+
+    def opened(self):
+        try:
+            with open(MARK, encoding="utf-8") as f:
+                return f.read().splitlines()
+        except FileNotFoundError:
+            return []
+
+    def size(self, x, y):
+        u.SetWindowPos(self.main(), None, 0, 0, int(x * DPI / 96), int(y * DPI / 96), 4)
+        time.sleep(0.5)
+
+    def good_layout(self, h, name, **k):
+        bad = layout(h, **k)
+        shot(h, name)
+        self.assertEqual(bad, [], f"see the picture {name}.png")
+
+    def row_place(self, n):
+        """a place on the screen in the n-th row, from 0"""
+        r = w.RECT()
+        u.GetWindowRect(self.part("HEADER"), ctypes.byref(r))
+        return r.left + 60, r.bottom + int((n + 0.5) * 19 * DPI / 96)
+
+    def message(self):
+        """the text of the message box that is open, or None"""
+        d = self.dialog()
+        return " ".join(t.text(c) for c in t.children(d) if t.text(c)) if d else None
+
+    def answer(self, button):
+        """presses a button of the message box: 1 OK, 2 cancel, 6 yes, 7 no"""
+        u.PostMessageW(self.dialog(), 0x111, button, 0)
+        until(lambda: not self.dialog(), 5, "the message box closes")
+
+    def screen_text(self):
+        """everything that is written in the window now"""
+        return " | ".join(x["name"] for x in tree(self.main()) if x["type"] == "Text" and x["name"])
+
+    def tap(self, key, times=1):
+        for _ in range(times):
+            u.keybd_event(key, 0, 1 if key in (0x26, 0x28) else 0, 0)
+            u.keybd_event(key, 0, 3 if key in (0x26, 0x28) else 2, 0)
+            time.sleep(0.02)
+
+    def broken(self):
+        """the window in which Windows or .NET tells that the program has crashed, or None"""
+        for h in t.windows(self.p.pid):
+            if any(x in t.text(c) for c in [h, *t.children(h)] for x in ("Unhandled exception", "has stopped working", "Microsoft .NET Framework")):
+                return h
+        return None

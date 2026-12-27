@@ -1,0 +1,59 @@
+name: harness
+
+# Only by hand. Tests published programs on a Windows of GitHub; it builds nothing and publishes nothing. See harness/AGENT.md.
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Which published version"
+        default: "v0.1.0"
+      parts:
+        description: "Parts, with commas"
+        default: "self,ui,window,monkey,server,commands,ordinary"
+      only:
+        description: "Only one case or class (then the parts do not matter), e.g. h_ui.Layout"
+        default: ""
+      minutes:
+        description: "Minutes for the random parts"
+        default: "3"
+      seed:
+        description: "Seed, to repeat a random run"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    env:
+      PYTHONUTF8: 1
+      RELEASE: ${{ inputs.release }}
+      PARTS: ${{ inputs.parts }}
+      ONLY: ${{ inputs.only }}
+      MINUTES: ${{ inputs.minutes }}
+      SEED: ${{ inputs.seed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run
+        shell: pwsh
+        run: |
+          $a = @("--test-computer", "--release", $env:RELEASE, "--parts", $env:PARTS, "--minutes", $env:MINUTES, "--out", "harness-out")
+          if ($env:ONLY) { $a += @("--only", $env:ONLY) }
+          if ($env:SEED) { $a += @("--seed", $env:SEED) }
+          python harness/run.py @a
+          exit $LASTEXITCODE
+      - name: Report
+        if: always()
+        shell: pwsh
+        run: if (Test-Path harness-out/report.md) { Get-Content harness-out/report.md -Raw; Get-Content harness-out/report.md -Raw >> $env:GITHUB_STEP_SUMMARY }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: harness-${{ matrix.os }}
+          path: harness-out/
