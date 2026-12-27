@@ -33,6 +33,18 @@ def shot(h, name):
         print(b.getvalue().strip(), flush=True)
 
 
+def screen(name):
+    """a picture of the whole screen, for a case that has failed: often something else was in front of the window"""
+    os.makedirs(os.path.join(OUT, "pictures"), exist_ok=True)
+    file = os.path.join(OUT, "pictures", name + ".png")
+    subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Drawing, System.Windows.Forms; $r = [Windows.Forms.SystemInformation]::VirtualScreen; $b = New-Object Drawing.Bitmap $r.Width, $r.Height; "
+                    f"[Drawing.Graphics]::FromImage($b).CopyFromScreen($r.Location, [Drawing.Point]::Empty, $r.Size); $b.Save('{file}')"], capture_output=True, env=CLEAN, timeout=60)
+    print(f"    picture of the whole screen: {name}.png; in front: »{t.text(u.GetForegroundWindow())}«")
+    if os.environ.get("GITHUB_ACTIONS") and os.path.exists(file):
+        with open(file, "rb") as f:
+            print(f"<<PNG {name} {base64.b64encode(f.read()).decode()} PNG>>", flush=True)
+
+
 def tree(h):
     r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", os.path.join(HERE, "uia.ps1"), "-Window", str(h)], capture_output=True, env=CLEAN, timeout=90)
     try:
@@ -142,6 +154,16 @@ class Window(Driver):
             with open(self.memory, "w", encoding="utf-8") as f:
                 f.write(self.remember)
         self.addCleanup(self.close_all)
+
+    def _callTestMethod(self, method):
+        try:
+            method()
+        except unittest.SkipTest:
+            raise
+        except BaseException:
+            with contextlib.suppress(Exception):
+                screen("failed-" + self.id().split(".", 1)[1])
+            raise
 
     def close_all(self):
         subprocess.run(["taskkill", "/F", "/IM", "sokol-iskanje.exe"], capture_output=True)
