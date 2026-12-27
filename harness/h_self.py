@@ -2,7 +2,7 @@
 import os, subprocess, time, unittest
 
 from common import CLEAN, HERE, picture_of_files
-from ui import layout, shot, t, until
+from ui import layout, shot, t, tree, until
 
 
 class Checks(unittest.TestCase):
@@ -18,6 +18,8 @@ class Checks(unittest.TestCase):
         """A window with four planted mistakes: every one is found."""
         h = self.window("-Faults")
         shot(h, "self-faulty")
+        for x in tree(h):
+            print("   ", x["parent"], x["type"], x["name"], x["box"], "not on the screen" if x["off"] else "")
         bad = layout(h)
         print("    " + "\n    ".join(bad))
         for what, words in (("two buttons over each other", ("lie over each other", "Prvi gumb", "Drugi gumb")), ("text too long for its button", ("does not fit into the button", "predolgo")),

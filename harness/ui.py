@@ -134,7 +134,7 @@ class Window(Driver):
     def setUp(self):
         Driver.setUp(self)
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\.sokoltest\\shell\\open\\command") as k:
-            winreg.SetValue(k, "", winreg.REG_SZ, f'"{sys.executable}" -X utf8 -c "import sys; open(r\'{MARK}\', \'a\').write(sys.argv[1] + chr(10))" "%1"')
+            winreg.SetValue(k, "", winreg.REG_SZ, f'"{os.path.join(os.path.dirname(sys.executable), "pythonw.exe")}" -X utf8 -c "import sys; open(r\'{MARK}\', \'a\').write(sys.argv[1] + chr(10))" "%1"')
         if self.remember is not None:
             os.makedirs(os.path.dirname(self.memory), exist_ok=True)
             with open(self.memory, "w", encoding="utf-8") as f:
@@ -178,7 +178,12 @@ class Window(Driver):
 
     def answer(self, button):
         """presses a button of the message box: 1 OK, 2 cancel, 6 yes, 7 no"""
-        u.PostMessageW(self.dialog(), 0x111, button, 0)
+        d = self.dialog()
+        b = [c for c in t.children(d) if "BUTTON" in t.kind(c).upper()]
+        if len(b) == 1:                                               # "OK" alone has another number in Windows
+            u.PostMessageW(b[0], 0xF5, 0, 0)
+        else:
+            u.PostMessageW(d, 0x111, button, 0)
         until(lambda: not self.dialog(), 5, "the message box closes")
 
     def screen_text(self):
