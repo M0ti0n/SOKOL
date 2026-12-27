@@ -58,13 +58,43 @@ namespace Sokol.Pc
     }
 
     /// <summary>A list that does not flicker while somebody types.</summary>
-    sealed class CalmList : ListView { public CalmList() { DoubleBuffered = true; } }
+    sealed class CalmList : ListView
+    {
+        /// <summary>A right click on the titles of the columns (or the menu key for them), with the place on the screen.</summary>
+        public event Action<Point> TitleMenu;
+
+        public CalmList() { DoubleBuffered = true; }
+
+        protected override void WndProc(ref Message m)
+        {
+            // Windows passes this on from the row of titles, whose window is then named in the message.
+            if (m.Msg == 0x7B && m.WParam != IntPtr.Zero && m.WParam != Handle && TitleMenu != null) { TitleMenu(Cursor.Position); return; }
+            base.WndProc(ref m);
+        }
+    }
+
+    /// <summary>What a column can show. The order here is the usual one; every person can change it.</summary>
+    sealed class Column
+    {
+        public string Code, Title, Sort;
+        public int Width;
+        public bool Usual = true, Right, BigFirst;
+        public Func<Found, string> Text;
+    }
 
     sealed class Window : Form
     {
         static readonly CultureInfo Slovenian = MakeCulture();
         static readonly string[] KindNames = { "Vse", "Mape", "DWG, DXF", "STEP", "PDF", "Slike", "Dokumenti" }, KindCodes = { "", "folder", "cad", "step", "pdf", "picture", "office" };
-        static readonly string[] Columns = { "Ime", "Mapa", "Velikost", "Spremenjeno" }, Sorts = { "name", "path", "size", "time" };
+        // The first one always stays: it has the icon, and a list without names would be of no use.
+        static readonly Column[] Columns =
+        {
+            new Column { Code = "ime", Title = "Ime", Sort = "name", Width = 340, Text = f => f.Name },
+            new Column { Code = "mapa", Title = "Mapa", Sort = "path", Width = 420, Text = f => f.Folder },
+            new Column { Code = "vrsta", Title = "Vrsta", Sort = "type", Width = 80, Usual = false, Text = f => f.IsFolder ? "mapa" : Path.GetExtension(f.Name).TrimStart('.').ToUpperInvariant() },
+            new Column { Code = "velikost", Title = "Velikost", Sort = "size", Width = 90, Right = true, BigFirst = true, Text = f => f.IsFolder ? "" : N((f.Size + 1023) / 1024) + " kB" },
+            new Column { Code = "spremenjeno", Title = "Spremenjeno", Sort = "time", Width = 140, BigFirst = true, Text = f => f.IsFolder ? "" : f.Time.ToString("d. M. yyyy  H:mm", CultureInfo.InvariantCulture) },
+        };
         // Windows runs these instead of showing them, so the window asks first.
         static readonly HashSet<string> Programs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".exe", ".com", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".msi", ".msp", ".scr", ".hta", ".lnk", ".url", ".reg", ".pif", ".cpl", ".jar", ".msc", ".chm", ".application", ".appref-ms", ".scf", ".inf" };
 
@@ -83,7 +113,8 @@ namespace Sokol.Pc
         CancellationTokenSource running;
         readonly HashSet<string> refused = new HashSet<string>();
         Answer answer = new Answer();
-        int sort = -1;                                         // -1: the best first
+        readonly float scale;
+        Column sort;                                           // null: the best first
         bool down, away;
         bool old, chooseWhenDone;                              // old: the list on the screen is not yet for the words in the box
 
@@ -94,7 +125,6 @@ namespace Sokol.Pc
             Text = "SOKOL";
             Font = SystemFonts.MessageBoxFont;
             AutoScaleMode = AutoScaleMode.Dpi;
-            float scale;
             using (var g = CreateGraphics()) scale = g.DpiX / 96f;
             Func<int, int> px = n => (int)(n * scale);
             StartPosition = FormStartPosition.CenterScreen;
@@ -123,8 +153,11 @@ namespace Sokol.Pc
 
             icons.ImageSize = new Size(px(16), px(16));
             list.SmallImageList = icons;
-            int[] wide = { 340, 420, 90, 140 };
-            for (int i = 0; i < Columns.Length; i++) list.Columns.Add(Columns[i], px(wide[i]), i == 2 ? HorizontalAlignment.Right : HorizontalAlignment.Left);
+            list.AllowColumnReorder = true;
+            string[] by = memory["razvrsti"].Split(':');
+            sort = Array.Find(Columns, k => k.Code == by[0]);
+            down = sort != null && by.Length > 1 && by[1] == "dol";
+            SetColumns(memory["stolpci"]);
             note.BackColor = list.BackColor;
             note.ForeColor = SystemColors.GrayText;
             note.Font = new Font(Font.FontFamily, 11);
@@ -145,12 +178,19 @@ namespace Sokol.Pc
             ((ToolStripMenuItem)menu.Items[0]).ShortcutKeyDisplayString = "Enter";
             ((ToolStripMenuItem)menu.Items[1]).ShortcutKeyDisplayString = "Ctrl+Enter";
             ((ToolStripMenuItem)menu.Items[2]).ShortcutKeyDisplayString = "Ctrl+C";
-            menu.Opening += (s, e) => e.Cancel = Chosen() == null;
+            var columns = new ToolStripMenuItem("Stolpci");
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(columns);
+            menu.Opening += (s, e) => { e.Cancel = Chosen() == null; FillColumnMenu(columns.DropDownItems); };
+            columns.DropDownItems.Add("");                     // so that it has an arrow from the beginning
+            var titles = new ContextMenuStrip();
+            list.TitleMenu += at => { FillColumnMenu(titles.Items); titles.Show(at); };
             list.ContextMenuStrip = menu;
 
             list.RetrieveVirtualItem += (s, e) => e.Item = Row(e.ItemIndex);
             list.DoubleClick += (s, e) => Open();
-            list.ColumnClick += (s, e) => SortBy(e.Column);
+            list.ColumnClick += (s, e) => SortBy((Column)list.Columns[e.Column].Tag);
+            list.ColumnReordered += (s, e) => BeginInvoke((Action)(() => memory["stolpci"] = GetColumns()));     // afterwards: now the old places still hold
             list.KeyDown += ListKey;
             box.KeyDown += BoxKey;
             box.TextChanged += (s, e) => { old = true; chooseWhenDone = false; typing.Stop(); typing.Start(); };
@@ -164,6 +204,7 @@ namespace Sokol.Pc
                 if (memory["streznik"].Length == 0) AskServer(); else Connect(memory["streznik"]);
                 box.Focus();
             };
+            FormClosing += (s, e) => memory["stolpci"] = GetColumns();
             FormClosed += (s, e) => { watch.Stop(); if (running != null) running.Cancel(); };
         }
 
@@ -199,7 +240,7 @@ namespace Sokol.Pc
             var clock = Stopwatch.StartNew();
             try
             {
-                var a = await server.Search(box.Text, KindCodes[kind.SelectedIndex], sort < 0 ? "" : Sorts[sort], down, mine.Token);
+                var a = await server.Search(box.Text, KindCodes[kind.SelectedIndex], sort == null ? "" : sort.Sort, down, mine.Token);
                 if (mine.IsCancellationRequested) return;
                 Show(a, fromTop, clock.ElapsedMilliseconds);
             }
@@ -264,9 +305,11 @@ namespace Sokol.Pc
 
         ListViewItem Row(int i)
         {
-            if (i >= answer.Items.Count) return new ListViewItem(new[] { "", "", "", "" });
+            if (i >= answer.Items.Count) return new ListViewItem(new string[list.Columns.Count]);
             var f = answer.Items[i];
-            return new ListViewItem(new[] { f.Name, f.Folder, f.IsFolder ? "" : N((f.Size + 1023) / 1024) + " kB", f.IsFolder ? "" : f.Time.ToString("d. M. yyyy  H:mm", CultureInfo.InvariantCulture) }) { ImageIndex = IconFor(f) };
+            var texts = new string[list.Columns.Count];
+            for (int c = 0; c < texts.Length; c++) texts[c] = ((Column)list.Columns[c].Tag).Text(f);
+            return new ListViewItem(texts) { ImageIndex = IconFor(f) };
         }
 
         /// <summary>By number: a list that asks for its rows (VirtualMode) does not know the pictures by name.</summary>
@@ -277,15 +320,82 @@ namespace Sokol.Pc
             return icons.Images.IndexOfKey(x);
         }
 
-        void SortBy(int column)
+        // ---- columns --------------------------------------------------------------------------------------------------
+
+        /// <summary>First click up, second click down. Size and time begin with the biggest and the newest.</summary>
+        void SortBy(Column k)
         {
-            // first click up, second down, third back to the best first; size and time begin with the biggest and the newest
-            bool begin = column >= 2;
-            if (sort != column) { sort = column; down = begin; }
-            else if (down == begin) down = !down;
-            else sort = -1;
-            for (int i = 0; i < Columns.Length; i++) list.Columns[i].Text = Columns[i] + (i != sort ? "" : down ? "  ▼" : "  ▲");
+            down = k != null && (sort == k ? !down : k.BigFirst);
+            sort = k;
+            memory["razvrsti"] = k == null ? "" : k.Code + (down ? ":dol" : ":gor");
+            ShowArrow();
             Search(true);
+        }
+
+        void ShowArrow()
+        {
+            foreach (ColumnHeader h in list.Columns) { var k = (Column)h.Tag; h.Text = k.Title + (k != sort ? "" : down ? "  ▼" : "  ▲"); }
+        }
+
+        /// <summary>The columns from left to right with their widths, as "ime:340,mapa:420". Widths are for a screen without scaling.</summary>
+        string GetColumns()
+        {
+            var l = new List<ColumnHeader>();
+            foreach (ColumnHeader h in list.Columns) l.Add(h);
+            l.Sort((x, y) => x.DisplayIndex.CompareTo(y.DisplayIndex));
+            return string.Join(",", l.ConvertAll(h => ((Column)h.Tag).Code + ":" + (int)Math.Round(h.Width / scale)));
+        }
+
+        /// <summary>Shows these columns. Anything that is not understood is left out; empty means the usual ones.</summary>
+        void SetColumns(string wanted)
+        {
+            var order = new List<Column>();
+            var wide = new Dictionary<Column, int>();
+            foreach (string part in wanted.Split(','))
+            {
+                string[] x = part.Split(':');
+                var k = Array.Find(Columns, y => y.Code == x[0]);
+                int n;
+                if (k == null || order.Contains(k)) continue;
+                order.Add(k);
+                wide[k] = x.Length > 1 && int.TryParse(x[1], out n) ? Math.Max(30, Math.Min(n, 3000)) : k.Width;
+            }
+            if (order.Count == 0) foreach (var k in Columns) if (k.Usual) order.Add(k);
+            if (!order.Contains(Columns[0])) order.Insert(0, Columns[0]);
+            list.BeginUpdate();
+            list.Columns.Clear();
+            // In the list itself they are always in the usual order, so the icon stays with the name; only the place on the screen is different.
+            foreach (var k in Columns)
+                if (order.Contains(k)) list.Columns.Add(new ColumnHeader { Text = k.Title, Tag = k, Width = (int)((wide.ContainsKey(k) ? wide[k] : k.Width) * scale), TextAlign = k.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left });
+            for (int i = 0; i < order.Count; i++)
+                foreach (ColumnHeader h in list.Columns) if (h.Tag == order[i]) { h.DisplayIndex = i; break; }
+            if (sort != null && !order.Contains(sort)) SortBy(null);          // nobody could see why the list is in this order
+            ShowArrow();
+            list.EndUpdate();
+            list.Invalidate();
+        }
+
+        void FillColumnMenu(ToolStripItemCollection items)
+        {
+            items.Clear();
+            string now = "," + GetColumns();
+            foreach (var x in Columns)
+            {
+                var k = x;
+                bool shown = now.Contains("," + k.Code + ":");
+                items.Add(new ToolStripMenuItem(k.Title, null, (s, e) => Toggle(k, shown)) { Checked = shown, Enabled = k != Columns[0] });
+            }
+            items.Add(new ToolStripSeparator());
+            items.Add(new ToolStripMenuItem("Najboljše ujemanje najprej", null, (s, e) => SortBy(null)) { Checked = sort == null });
+            items.Add(new ToolStripMenuItem("Ponastavi stolpce", null, (s, e) => { SetColumns(""); memory["stolpci"] = GetColumns(); }));
+        }
+
+        void Toggle(Column k, bool shown)
+        {
+            var l = new List<string>(GetColumns().Split(','));
+            if (shown) l.RemoveAll(x => x.StartsWith(k.Code + ":")); else l.Add(k.Code);
+            SetColumns(string.Join(",", l));
+            memory["stolpci"] = GetColumns();
         }
 
         // ---- opening --------------------------------------------------------------------------------------------------

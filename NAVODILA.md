@@ -143,7 +143,7 @@ Na koncu piše **Nameščeno** in pod tem je stanje.
 Pokaže se na primer:
 
 ```
-SOKOL 0.2.0 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
+SOKOL 0.2.1 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
 Iskanje dela. Naslov za okno SOKOL: STREZNIK
 
 D:\Narocila  (kratko ime: narocila)
@@ -180,7 +180,22 @@ Samo tipkaj. Brez besed pokaže datoteke, ki so bile zadnje spremenjene.
 | `nosilec !stari` | `nosilec`, a brez `stari` |
 | `*.xlsx` | vse z imenom, ki se tako konča |
 
-Z izbirnikom desno omejiš iskanje na mape, DWG, STEP, PDF in drugo. S klikom na naslov stolpca razvrstiš.
+Z izbirnikom desno omejiš iskanje na mape, DWG, STEP, PDF in drugo. 
+
+### Stolpci
+
+| Kaj | Kako |
+|---|---|
+| razvrsti gor ali dol | klikni naslov stolpca; še en klik obrne vrstni red. Puščica ▲ ali ▼ pokaže, kako je razvrščeno |
+| pokaži ali skrij stolpec | desni klik na naslov kateregakoli stolpca, nato izberi *Mapa*, *Vrsta*, *Velikost* ali *Spremenjeno* |
+| premakni stolpec | primi naslov z miško in ga povleci levo ali desno |
+| spremeni širino | povleci rob med naslovoma |
+| nazaj na začetni vrstni red datotek | desni klik na naslov, *Najboljše ujemanje najprej* |
+| nazaj na začetne stolpce | desni klik na naslov, *Ponastavi stolpce* |
+
+Okno si vse to zapomni. Stolpec *Ime* je vedno viden.
+
+### Odpiranje
 
 | Kaj | Kako |
 |---|---|

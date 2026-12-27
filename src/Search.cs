@@ -140,7 +140,7 @@ readonly record struct Hit(Node Dir, string Name, long Size, long Time, int Fold
     public string Path => IsDir ? Dir.Rel : Dir.Of(Name);
 }
 
-enum Order : byte { Best, Name, Path, Size, Time }
+enum Order : byte { Best, Name, Path, Type, Size, Time }
 
 /// <summary>Counts all hits and keeps the first ones in the wanted order.</summary>
 sealed class Hits(int most, Order order, bool down) : IComparer<Hit>
@@ -169,6 +169,7 @@ sealed class Hits(int most, Order order, bool down) : IComparer<Hit>
         int c = order switch
         {
             Order.Name => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name),
+            Order.Type => a.IsDir != b.IsDir ? (a.IsDir ? -1 : 1) : a.IsDir ? 0 : System.IO.Path.GetExtension(a.Name.AsSpan()).CompareTo(System.IO.Path.GetExtension(b.Name.AsSpan()), StringComparison.OrdinalIgnoreCase),
             Order.Size => a.Size.CompareTo(b.Size),
             Order.Time => a.Time.CompareTo(b.Time),
             Order.Path => a.Folder != b.Folder ? a.Folder.CompareTo(b.Folder) : a.Dir == b.Dir ? 0 : StringComparer.OrdinalIgnoreCase.Compare(a.Dir.RelForSort, b.Dir.RelForSort),

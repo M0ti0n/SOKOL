@@ -83,6 +83,12 @@ class Finding(Base):
         self.assertEqual(self.find("risba"), ["risba", "risba.dwg", "c risba.dwg", "a risba.dwg", "b risba.dwg", "risba/drugo.dwg"])     # exact, in the name (newest first), in the folder
         self.assertEqual(self.find("risba", sort="name", kind="cad"), ["a risba.dwg", "b risba.dwg", "c risba.dwg", "risba/drugo.dwg", "risba.dwg"])
         self.assertEqual(self.find("risba", sort="size", desc=True, kind="cad")[:2], ["a risba.dwg", "risba.dwg"])
+        write(self.p("risba.pdf"))
+        until(lambda: len(self.find("risba", sort="type")) == 7, 5)
+        self.assertEqual([x.rsplit(".")[-1] for x in self.find("risba", sort="type")], ["risba"] + ["dwg"] * 5 + ["pdf"])
+        self.assertEqual(self.find("risba", sort="type", desc=True)[0], "risba.pdf")
+        os.remove(self.p("risba.pdf"))
+        until(lambda: len(self.find("risba")) == 6, 5)
         self.assertEqual(self.find("", limit=2), ["risba/drugo.dwg", "risba.dwg"], "without words: what changed last")
         code, a = self.ask("/api/search", {"q": "risba", "limit": 1})
         self.assertEqual((a["found"], len(a["items"])), (6, 1))

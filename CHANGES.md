@@ -1,5 +1,10 @@
 # Changes
 
+## 0.2.1 (not released)
+
+- Window: columns can be shown, hidden (right click on a title) and moved (drag a title). A click on a title sorts up, another one down. All of it is remembered.
+- New column "Vrsta" (type), and sorting by it.
+
 ## 0.2.0 (not released)
 
 - SOKOL has its own search over all files and folders in the chosen folders.

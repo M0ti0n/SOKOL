@@ -76,6 +76,11 @@ def picture(h, name):
     print(f"<<PNG {name} {base64.b64encode(png).decode()} PNG>>", flush=True)
 
 
+def until_value(what, seconds=5):
+    until(what, seconds, "a value")
+    return what()
+
+
 class Pc(unittest.TestCase):
     def setUp(self):
         self.top = os.path.realpath(tempfile.mkdtemp(prefix="sokol-pc-", dir="C:\\"))
@@ -192,6 +197,100 @@ class Pc(unittest.TestCase):
         until(lambda: self.rows() == 63, 15, "knows the server")
         u.PostMessageW(self.main(), 0x10, 0, 0)
         self.p.wait(10)
+
+    def remembered(self):
+        l = dict(x.split("=", 1) for x in pathlib.Path(self.memory).read_text("utf-8").splitlines() if "=" in x)
+        return [x.split(":")[0] for x in l.get("stolpci", "").split(",")], l.get("razvrsti", "")
+
+    def mouse(self, x, y, what="", to=None):
+        """a real mouse: moves to a place, clicks (left, right) or drags to another place"""
+        u.SetCursorPos(int(x), int(y))
+        time.sleep(0.2)
+        a, b = (8, 16) if what == "right" else (2, 4)
+        u.mouse_event(a, 0, 0, 0, 0)
+        time.sleep(0.1)
+        if to:
+            for i in range(1, 21):
+                u.SetCursorPos(int(x + (to - x) * i / 20), int(y))
+                time.sleep(0.02)
+        u.mouse_event(b, 0, 0, 0, 0)
+        time.sleep(0.4)
+
+    def test_columns(self):
+        os.makedirs(os.path.dirname(self.memory), exist_ok=True)
+        with open(self.memory, "w", encoding="utf-8") as f:
+            f.write("streznik=127.0.0.1\n")
+        self.start()
+        until(lambda: self.rows() == 62, 20)
+        r = w.RECT()
+
+        def titles():
+            u.GetWindowRect(self.part("HEADER"), ctypes.byref(r))
+            return r.left, (r.top + r.bottom) // 2
+
+        def count():
+            return u.SendMessageW(self.part("HEADER"), 0x1200, 0, None)
+
+        def choose(n):
+            """the n-th line of the menu for the titles, with the keyboard"""
+            before = set(windows(self.p.pid))
+            x, y = titles()
+            self.mouse(x + 100, y, "right")
+            menu = until_value(lambda: next(iter(set(windows(self.p.pid)) - before), None))
+            if n is None:
+                return menu
+            for _ in range(n):
+                u.keybd_event(0x28, 0, 1, 0)
+                u.keybd_event(0x28, 0, 3, 0)
+                time.sleep(0.05)
+            u.keybd_event(0x0D, 0, 0, 0)
+            u.keybd_event(0x0D, 0, 2, 0)
+            time.sleep(0.5)
+
+        x, y = titles()
+        self.assertEqual(count(), 4)
+        # sorting: up, down, up
+        self.mouse(x + 100, y)
+        until(lambda: self.remembered()[1] == "ime:gor", 5)
+        self.mouse(x + 100, y)
+        until(lambda: self.remembered()[1] == "ime:dol", 5)
+        self.mouse(x + 100, y)
+        until(lambda: self.remembered()[1] == "ime:gor", 5)
+        # the menu: "Ime" cannot be chosen, so the first arrow goes to it or to "Mapa"; the file says what happened
+        picture(choose(None), "stolpci")
+        u.keybd_event(0x1B, 0, 0, 0)
+        u.keybd_event(0x1B, 0, 2, 0)
+        time.sleep(0.5)
+        self.assertEqual(count(), 4)
+        choose(3)                                                       # Ime, Mapa, Vrsta
+        until(lambda: count() == 5, 5, "Vrsta is shown")
+        self.assertEqual(self.remembered()[0], ["ime", "mapa", "velikost", "spremenjeno", "vrsta"])
+        choose(4)
+        until(lambda: count() == 4, 5, "Velikost is hidden")
+        self.assertEqual(self.remembered()[0], ["ime", "mapa", "spremenjeno", "vrsta"])
+        # "Mapa" is dragged in front of "Ime"
+        x, y = titles()
+        self.mouse(x + 500, y, to=x + 20)
+        until(lambda: self.remembered()[0] == ["mapa", "ime", "spremenjeno", "vrsta"], 5, "moved")
+        self.type("n26-0003")
+        until(lambda: self.rows() == 16, 5)
+        time.sleep(0.5)
+        picture(self.main(), "premaknjeno")
+        # everything is there again after a new start
+        u.PostMessageW(self.main(), 0x10, 0, 0)
+        self.p.wait(10)
+        self.start()
+        until(lambda: self.rows() == 62, 20)
+        self.assertEqual(count(), 4)
+        u.PostMessageW(self.main(), 0x10, 0, 0)
+        self.p.wait(10)
+        self.assertEqual(self.remembered(), (["mapa", "ime", "spremenjeno", "vrsta"], "ime:gor"))
+        # nonsense in the file does no harm
+        with open(self.memory, "w", encoding="utf-8") as f:
+            f.write("streznik=127.0.0.1\nstolpci=x:1,velikost:abc,,velikost:5,mapa:99999999999\nrazvrsti=mapa\n")
+        self.start()
+        until(lambda: self.rows() == 62, 20)
+        self.assertEqual(count(), 3)
 
     def test_the_place_of_the_folder_changes(self):
         """If the server suddenly says that the files are somewhere else, nothing is opened there before the person says yes."""

@@ -17,7 +17,7 @@ Only `POST` with JSON in UTF-8, at most 64 kB. A request with an `Origin` header
 |---|---|
 | `q` | the words. Empty: the files that changed last |
 | `kind` | `""` everything, `folder`, `cad` (DWG, DXF), `step`, `pdf`, `picture`, `office` |
-| `sort` | `""` the best first, or `name`, `path`, `size`, `time`; with `desc` the other way round |
+| `sort` | `""` the best first, or `name`, `path`, `type` (folders, then by the ending of the name), `size`, `time`; with `desc` the other way round |
 | `limit` | 1 to 1000, otherwise 200 |
 
 All fields can be left out. How words work:

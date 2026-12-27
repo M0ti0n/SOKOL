@@ -133,7 +133,7 @@ sealed class Web(Settings settings, Folder[] folders)
     {
         string Text(string n) => j.TryGetProperty(n, out var v) ? v.GetString() ?? "" : "";
         var kind = Kinds.Parse(Text("kind")) ?? throw new FormatException();
-        var order = Text("sort") switch { "" or "best" => Order.Best, "name" => Order.Name, "path" => Order.Path, "size" => Order.Size, "time" => Order.Time, _ => throw new FormatException() };
+        var order = Text("sort") switch { "" or "best" => Order.Best, "name" => Order.Name, "path" => Order.Path, "type" => Order.Type, "size" => Order.Size, "time" => Order.Time, _ => throw new FormatException() };
         bool down = j.TryGetProperty("desc", out var x) && x.GetBoolean();
         int limit = j.TryGetProperty("limit", out var y) ? Math.Clamp(y.GetInt32(), 1, MostItems) : 200;
         var clock = Stopwatch.StartNew();
