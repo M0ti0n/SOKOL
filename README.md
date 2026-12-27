@@ -56,6 +56,10 @@ The tests need only Python 3.12 or newer.
 `SOKOL_EXE` is the program to test. The random work prints its `SOKOL_SEED`; set it to repeat the same work, and `SOKOL_MINUTES` for its length. `SOKOL_QUICK=10` makes the program's waiting times ten
 times shorter. `sokol console <folder>` runs without a service, with `settings.json` and logs in that folder and the key in `SOKOL_KEY`.
 
+## Test harness
+
+`harness/` tests a published version from outside: every function, the layout of the window, other apps, right use and use by beginners. It is written for a testing agent, which starts with [harness/AGENT.md](harness/AGENT.md). **Only for a computer that is meant for testing.**
+
 ## Measured
 
 On a GitHub runner with Windows Server 2025 and 4 processor cores, 400,000 files, half of them drawings:

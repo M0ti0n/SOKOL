@@ -270,6 +270,8 @@ class Novice(Setup):
         question("Ura nočnega pregleda", ["2", "24:00", "02.00", "ob dveh", "12:60"], "3:30")
         s.wait("Vseeno namestim?")
         s.type("d")
+        s.wait("Ga izvedem?")
+        s.type("d")
         s.wait("Nameščeno", 200)
         self.assertEqual(s.end(), 0)
         t = s.plain()
@@ -344,7 +346,7 @@ class Novice(Setup):
                 time.sleep(wait)
                 p.kill()
                 p.wait()
-                t = sokol("setup", lines=["", str(self.port), "", self.d, "", "", "", "d", "d"] if not os.path.exists(DATA + "\\settings.json") else [""] * 8 + ["d", "d"])
+                t = sokol("setup", lines=["", str(self.port), "", self.d, "", "", "", "d", "d"] if not os.path.exists(DATA + "\\settings.json") else [""] * 7 + ["d", "d"])       # seven questions about the settings, then the one about the right to read
                 self.good(t)
                 self.works(40)
                 self.clean()
@@ -361,7 +363,7 @@ class Novice(Setup):
             understandable(self, r[1])
         note("two setups at once ended with " + str([r[0] for r in out]))
         if self.found("plosca") != 10:
-            self.good(sokol("setup", lines=[""] * 9 + ["d"]))
+            self.good(sokol("setup", lines=[""] * 7 + ["d", "d"]))
         self.works()
 
     def test_started_from_strange_places(self):

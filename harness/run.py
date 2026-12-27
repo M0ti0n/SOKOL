@@ -4,7 +4,7 @@
     python harness/run.py --test-computer --release v0.1.0 --only h_ui.Layout.test_menus
     python harness/run.py --list
 """
-import argparse, ast, datetime, hashlib, json, os, platform, random, re, shutil, subprocess, sys, threading, time, unittest, urllib.request, zipfile
+import argparse, ast, contextlib, datetime, glob, hashlib, json, os, platform, random, re, shutil, subprocess, sys, threading, time, unittest, urllib.request, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TESTS = os.path.join(HERE, "..", "tests")
@@ -127,6 +127,9 @@ def safe():
 
 
 def run(module, only, env, minutes, log, results):
+    for f in glob.glob(r"C:\Windows\Temp\sokol-*"):                     # one is left by every uninstall from the installed copy, until Windows starts again; a case counts them
+        with contextlib.suppress(OSError):
+            os.remove(f)
     p = subprocess.Popen([sys.executable, "-X", "utf8", "-u", "-W", "ignore::ResourceWarning", os.path.abspath(__file__), "--inside", module, *(["--only", only] if only else [])], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
     now, late = {"id": module, "lines": []}, []
 

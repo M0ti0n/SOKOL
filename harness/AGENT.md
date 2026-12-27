@@ -71,7 +71,7 @@ It shows all parts and cases. First only the self-check (1 minute):
 python harness/run.py --test-computer --release v0.1.0 --parts self
 ```
 
-At the end: `'PASS': 3, 'FAIL': 0`. **If not, stop here**: until the reason is known, nothing that the harness says about the window can be believed. Then everything (@@ALL@@):
+At the end: `'PASS': 3, 'FAIL': 0`. **If not, stop here**: until the reason is known, nothing that the harness says about the window can be believed. Then everything (about 45 minutes):
 
 ```powershell
 python harness/run.py --test-computer --release v0.1.0
@@ -103,12 +103,12 @@ Missions by hand are not possible here. List them as not tested if you have no p
 | Part | Usually takes | What |
 |---|---|---|
 | `self` | 1 min | the harness checks itself |
-| `ui` | @@UI@@ | places, overlaps, texts that do not fit, bigger letters |
-| `window` | @@WINDOW@@ | the window: right use and beginners |
+| `ui` | 2 min | places, overlaps, texts that do not fit, bigger letters |
+| `window` | 2 min | the window: right use and beginners |
 | `monkey` | `--minutes` | a random person |
-| `server` | @@SERVER@@ | searching, files, other apps, AI, SOVA |
-| `commands` | @@COMMANDS@@ | installs and removes the service |
-| `ordinary` | @@ORDINARY@@ | the tests of the developers, once more |
+| `server` | 6 min | searching, files, other apps, AI, SOVA |
+| `commands` | 10 min | installs and removes the service |
+| `ordinary` | 20 min | the tests of the developers, once more |
 
 Useful: `--parts ui,window`, `--only h_ui.Layout.test_menus` (one case or class), `--minutes 30` (longer random parts), `--seed 12345` (the same random run again).
 
@@ -141,6 +141,21 @@ Several failed cases with the same reason are **one** problem. Before you report
 | **S2** | a function does not work, or a wrong answer looks right | a file is not found although it is there |
 | **S3** | works, but a person gets stuck or misunderstands | a message does not say what to do |
 | **S4** | looks bad or is inconvenient | a text is cut off in the smallest window |
+
+### What the trial of the harness already saw
+
+The harness was tried on the two Windows Servers of GitHub with v0.1.0, only to prove that it works. These cases failed there, and SOKOL seems to be the reason. Nobody has judged or repaired them. Check them yourself and do not take them over unseen:
+
+| Case | What was seen |
+|---|---|
+| `h_commands.Novice.test_program_is_read_only` | If the downloaded `sokol.exe` has the property "read-only", the installation works, but updating and uninstalling end with "Access to the path is denied" |
+| `h_window.Novice.test_strange_words` | A whole path pasted from Explorer finds nothing |
+| `h_commands.Check.test_quote_after_a_backslash` | `check "D:\Mapa\"` says that the folder does not exist, although it does |
+| `h_ui.Layout.test_every_state` | In the smallest window the hint after `Delete` is cut off |
+| `h_ui.ForEverybody.test_names_for_a_screen_reader` | The search box has no name for a screen reader |
+
+Corrected after the last trial and **not run since**: `h_commands.Novice.test_wrong_answers`, `test_window_closed_in_the_middle`, `test_two_setups_at_once`, and the removal of old temporary files before `test_service.Installed.test_13_uninstall_leaves_nothing`. If one of these fails, suspect the harness first.
+The missions by hand were never tried.
 
 ## 6. Missions by hand
 
