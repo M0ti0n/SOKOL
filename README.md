@@ -62,6 +62,13 @@ On a GitHub runner with Windows Server 2025 and 4 processor cores, 400,000 files
 
 | | |
 |---|---|
-MEASURED
+| first list made | 8 s |
+| SOVA has the whole list | 11 s after the start |
+| memory in use afterwards (working set) | 82 MB |
+| most memory at any time (peak working set) | 184 MB |
+| processor when nothing happens | 0.21 % of one core |
+| a new drawing is in SOVA after | 2.8 s |
+| a search: usual / slowest | 48 ms / 349 ms |
 
+These are the highest numbers of the last runs. The slowest search is one that finds everything and sorts it by folder.
 A server with ordinary hard disks can need longer for the first list. `sokol check` tells how long, before anything is installed.
