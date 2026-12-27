@@ -365,12 +365,22 @@ class Pc(unittest.TestCase):
 
     def row_of_tabs(self):
         """[(name, box on the screen, in front?)] as a screen reader sees it, and the places of the buttons + and ⌄"""
-        script = """param($h) [Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
-$row = [Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$h)
-foreach ($e in $row.FindAll('Children', [Windows.Automation.Condition]::TrueCondition)) { $c = $e.Current; $b = $c.BoundingRectangle; $on = 0; $p = $null
-  if ($e.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { $on = [int]$p.Current.IsSelected }
-  if ($b.IsEmpty -or $c.IsOffscreen) { $x = '0;0;0;0' } else { $x = "$([int]$b.Left);$([int]$b.Top);$([int]$b.Right);$([int]$b.Bottom)" }
-  "$($c.ControlType.ProgrammaticName)|$x|$on|$($c.Name)" }"""
+        script = r"""param($h) [Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -ReferencedAssemblies Accessibility -TypeDefinition @'
+using System; using System.Runtime.InteropServices; using Accessibility;
+public static class Reader {
+    [DllImport("oleacc")] static extern int AccessibleObjectFromWindow(IntPtr h, uint what, ref Guid id, [MarshalAs(UnmanagedType.Interface)] out IAccessible a);
+    public static void Read(long h) {
+        var id = typeof(IAccessible).GUID; IAccessible row; Marshal.ThrowExceptionForHR(AccessibleObjectFromWindow((IntPtr)h, 0xFFFFFFFC, ref id, out row));
+        for (int i = 1; i <= row.accChildCount; i++) {
+            var c = (IAccessible)row.get_accChild(i); int x = 0, y = 0, w = 0, z = 0, state = (int)c.get_accState(0);
+            if ((state & 0x10000) == 0) c.accLocation(out x, out y, out w, out z, 0);
+            Console.WriteLine("{0}|{1};{2};{3};{4}|{5}|{6}", c.get_accRole(0), x, y, x + w, y + z, (state & 2) != 0 ? 1 : 0, c.get_accName(0));
+        }
+    }
+}
+'@
+[Reader]::Read($h)"""
         f = os.path.join(self.top, "zavihki.ps1")
         with open(f, "w", encoding="utf-8-sig") as o:
             o.write(script)
@@ -380,7 +390,7 @@ foreach ($e in $row.FindAll('Children', [Windows.Automation.Condition]::TrueCond
         for l in out.stdout.decode("utf-8").splitlines():
             what, box, on, name = l.split("|", 3)
             box = tuple(int(x) for x in box.split(";"))
-            if what.endswith("TabItem"):
+            if what == "37":                                           # a tab
                 tabs.append((name, box, on == "1"))
             else:
                 buttons[name] = box

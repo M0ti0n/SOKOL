@@ -261,6 +261,13 @@ namespace Sokol.Pc
             public override Rectangle Bounds { get { return i >= 0 && Out ? Rectangle.Empty : t.RectangleToScreen(i == Plus ? t.PlusPlace : i == All ? t.AllPlace : t.Place(i)); } }
             bool Out { get { return i < t.first || i >= t.first + t.shown; } }
             public override AccessibleStates State { get { return i < 0 ? AccessibleStates.None : AccessibleStates.Selectable | (i == t.active ? AccessibleStates.Selected : 0) | (Out ? AccessibleStates.Offscreen | AccessibleStates.Invisible : 0); } }
+            public override AccessibleObject Navigate(AccessibleNavigation to)
+            {
+                int at = i >= 0 ? i : i == Plus ? t.titles.Length : t.titles.Length + 1;
+                if (to == AccessibleNavigation.Next || to == AccessibleNavigation.Right) return row.GetChild(at + 1);
+                if (to == AccessibleNavigation.Previous || to == AccessibleNavigation.Left) return row.GetChild(at - 1);
+                return null;
+            }
             public override string DefaultAction { get { return i >= 0 ? "Izberi" : "Pritisni"; } }
             public override void DoDefaultAction()
             {
