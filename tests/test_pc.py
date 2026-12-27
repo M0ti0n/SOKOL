@@ -397,6 +397,17 @@ public static class Reader {
         self.assertTrue(tabs, out.stdout.decode("utf-8") + out.stderr.decode("utf-8", "replace"))
         return tabs, buttons
 
+    def open_menu(self):
+        try:
+            return until_value(lambda: next((h for h in windows(self.p.pid) if text(h) == "" and "Window" in kind(h)), None))
+        except AssertionError:
+            print([(kind(h), text(h)) for h in windows(self.p.pid)])
+            picture(u.GetDesktopWindow(), "zaslon")
+            f = os.path.join(self.top, "zaslon.png")
+            self.clipboard(f"Add-Type -AssemblyName System.Drawing; $b = New-Object Drawing.Bitmap 1024, 768; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $b.Size); $b.Save('{f}')")
+            print(f"<<PNG zaslon2 {base64.b64encode(pathlib.Path(f).read_bytes()).decode()} PNG>>", flush=True)
+            raise
+
     def test_tabs(self):
         CTRL, SHIFT, TAB, DOWN = 0x11, 0x10, 0x09, 0x28
         os.makedirs(os.path.dirname(self.memory), exist_ok=True)
@@ -494,7 +505,7 @@ public static class Reader {
         for a, b in zip(here, here[1:]):
             self.assertLessEqual(a[1][2], b[1][0] + 1)
         self.mouse(*middle(buttons["Vsi zavihki"]))
-        menu = next(h for h in windows(self.p.pid) if h != self.main() and "Window" in kind(h))
+        menu = self.open_menu()
         picture(menu, "zavihki-vsi")
         self.press(DOWN)
         self.press(0x0D)
@@ -513,7 +524,7 @@ public static class Reader {
         until(lambda: self.rows() == 16, 20)
         # close all others, then the last one: it stays and is empty
         self.mouse(*place(0), "right")
-        picture(next(h for h in windows(self.p.pid) if h != self.main() and "Window" in kind(h)), "zavihki-meni")
+        picture(self.open_menu(), "zavihki-meni")
         self.press(0x26)                                                # the last line of the menu
         self.press(0x0D)
         until(lambda: names() == ["plosca"] and self.rows() == 20, 10)
