@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 WINDOWS = os.name == "nt"
 HERE = os.path.dirname(os.path.abspath(__file__))
-EXE = os.environ.get("SRAKA_EXE") or os.path.join(HERE, "..", "out", "sraka.exe")
+EXE = os.environ.get("SOKOL_EXE") or os.path.join(HERE, "..", "out", "sokol.exe")
 CAD, PAPER = {".dwg", ".dxf", ".step", ".stp"}, {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff"}
 
 
@@ -78,14 +78,14 @@ def same(sova, folder, seconds, root="narocila"):
     raise AssertionError(f"not the same after {seconds} s: {difference(sova, folder, root)}")
 
 
-class Sraka:
+class Sokol:
     """the program without a service, with its settings in a folder of its own"""
 
     def __init__(self, folder, url, key="sova_test", quick=1, night="02:00", inside=("RISBE",), roots=None, start=True):
-        self.dir = tempfile.mkdtemp(prefix="sraka-data-")
+        self.dir = tempfile.mkdtemp(prefix="sokol-data-")
         with open(os.path.join(self.dir, "settings.json"), "w", encoding="utf-8") as f:
             json.dump({"url": url, "key": "", "inside": list(inside), "night": night, "folders": [{"name": n, "path": p} for n, p in (roots or {"narocila": folder}).items()]}, f)
-        self.env = {**os.environ, "SRAKA_KEY": key, "SRAKA_QUICK": str(quick)}
+        self.env = {**os.environ, "SOKOL_KEY": key, "SOKOL_QUICK": str(quick)}
         self.p = None
         if start:
             self.start()

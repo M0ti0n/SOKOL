@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.IO.Enumeration;
 using System.Runtime.InteropServices;
 
-namespace Sraka;
+namespace Sokol;
 
 /// <summary>One name in a folder, as the folder itself tells it. The file is never opened.</summary>
 readonly record struct Entry(string Name, bool IsDir, bool Hidden, bool Link, long Size, long Time);

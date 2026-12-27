@@ -2,7 +2,7 @@
 import json, os, subprocess, sys, tempfile, threading, time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from helper import EXE, Sraka, expected, remove, same, until, write
+from helper import EXE, Sokol, expected, remove, same, until, write
 from sova import Sova
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 200_000
@@ -13,7 +13,7 @@ def usage(pid):
     return [int(x) for x in t.split()]
 
 
-top = os.path.realpath(tempfile.mkdtemp(prefix="sraka-200k-"))
+top = os.path.realpath(tempfile.mkdtemp(prefix="sokol-200k-"))
 d = os.path.join(top, "Narocila")
 
 
@@ -31,7 +31,7 @@ l = [threading.Thread(target=make, args=(k,)) for k in range(8)]
 print(f"{N} drawings and {N} other files made in {time.time() - t:.0f} s", flush=True)
 
 sova = Sova()
-s = Sraka(d, sova.url)
+s = Sokol(d, sova.url)
 t = time.time()
 until(lambda: sova.files("narocila") is not None, 900, "the whole list", 0.5)
 sent = time.time() - t

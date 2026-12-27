@@ -1,7 +1,7 @@
-# SRAKA
+# SOKOL
 
 A small Windows service that knows which drawing files exist on a server and tells [SOVA](docs/PROTOCOL.md) their names at once, so that people can search them there as quickly as with the program
-"Everything". SRAKA ("magpie") itself has no window, no web page and no search. It never opens a drawing and never opens a port.
+"Everything". SOKOL ("falcon") itself has no window, no web page and no search. It never opens a drawing and never opens a port.
 
 - **Guide for the person who installs it (Slovenian):** [NAVODILA.md](NAVODILA.md)
 - **The agreement with SOVA:** [docs/PROTOCOL.md](docs/PROTOCOL.md)
@@ -20,17 +20,17 @@ A small Windows service that knows which drawing files exist on a server and tel
 | `src/Service.cs` | the Windows service, seen from inside and from outside; Event Log |
 | `src/Setup.cs` | the commands `setup`, `status`, `check`, `uninstall` |
 
-It uses .NET 10 and no packages. The result is one `sraka.exe` for 64-bit Windows Server 2016 or newer, with .NET inside.
+It uses .NET 10 and no packages. The result is one `sokol.exe` for 64-bit Windows Server 2016 or newer, with .NET inside.
 
 ## Building
 
-The SDK version is in `global.json`, the version of .NET inside the exe in `src/Sraka.csproj`.
+The SDK version is in `global.json`, the version of .NET inside the exe in `src/Sokol.csproj`.
 
 ```
 dotnet publish src -c Release -r win-x64 -o out
 ```
 
-Every push builds and tests in GitHub Actions on Windows Server 2022 and 2025. The `sraka.exe` is attached to the run (artifact `sraka`). Starting the workflow by hand also publishes a release;
+Every push builds and tests in GitHub Actions on Windows Server 2022 and 2025. The `sokol.exe` is attached to the run (artifact `sokol`). Starting the workflow by hand also publishes a release;
 see `CLAUDE.md` before doing that.
 
 ## Testing
@@ -40,11 +40,11 @@ The tests need only Python 3.12 or newer.
 | Command | |
 |---|---|
 | `python tests/test_list.py` | the list, the notices and the sending, against an imitation of SOVA (`tests/sova.py`) |
-| `python tests/test_service.py` | setup, service, update, uninstall. Needs an administrator. **Never run it on a server where SRAKA is really used.** |
+| `python tests/test_service.py` | setup, service, update, uninstall. Needs an administrator. **Never run it on a server where SOKOL is really used.** |
 | `python tests/measure.py` | 200,000 drawings: time, memory, processor |
 
-`SRAKA_EXE` is the program to test. The random work prints its `SRAKA_SEED`; set it to repeat the same work, and `SRAKA_MINUTES` for its length. `SRAKA_QUICK=10` makes the program's waiting times ten
-times shorter. `sraka console <folder>` runs without a service, with `settings.json` and logs in that folder and the key in `SRAKA_KEY`.
+`SOKOL_EXE` is the program to test. The random work prints its `SOKOL_SEED`; set it to repeat the same work, and `SOKOL_MINUTES` for its length. `SOKOL_QUICK=10` makes the program's waiting times ten
+times shorter. `sokol console <folder>` runs without a service, with `settings.json` and logs in that folder and the key in `SOKOL_KEY`.
 
 ## Measured
 
@@ -60,4 +60,4 @@ On a GitHub runner with Windows Server 2025 and 4 processor cores, 200,000 drawi
 | processor when nothing happens | 0.21 % of one core |
 | a new drawing is in SOVA after | 2.6 s |
 
-These are the highest numbers of several runs; the first list took between 7 and 11 seconds. A server with ordinary hard disks can need longer for the first list. `sraka check` tells how long, before anything is installed.
+These are the highest numbers of several runs; the first list took between 7 and 11 seconds. A server with ordinary hard disks can need longer for the first list. `sokol check` tells how long, before anything is installed.

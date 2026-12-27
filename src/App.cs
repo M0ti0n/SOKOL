@@ -1,12 +1,12 @@
 using System.Text;
 using System.Text.Json;
 
-namespace Sraka;
+namespace Sokol;
 
-/// <summary>For tests: SRAKA_QUICK=10 makes all waiting times ten times shorter. On a server it is never set.</summary>
+/// <summary>For tests: SOKOL_QUICK=10 makes all waiting times ten times shorter. On a server it is never set.</summary>
 static class Quick
 {
-    static readonly double By = double.TryParse(Environment.GetEnvironmentVariable("SRAKA_QUICK"), System.Globalization.CultureInfo.InvariantCulture, out double x) && x >= 1 ? x : 1;
+    static readonly double By = double.TryParse(Environment.GetEnvironmentVariable("SOKOL_QUICK"), System.Globalization.CultureInfo.InvariantCulture, out double x) && x >= 1 ? x : 1;
     public static int Ms(double ms) => (int)(ms / By);
 }
 

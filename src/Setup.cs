@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Sraka;
+namespace Sokol;
 
 /// <summary>A message for the person at the keyboard; the command ends.</summary>
 sealed class SayException(string what) : Exception(what);
@@ -70,7 +70,7 @@ static partial class Setup
         Admin();
         var v = Environment.OSVersion.Version;
         if (!Environment.Is64BitOperatingSystem || v.Build < 14393)
-            throw new SayException($"Ta Windows je prestar (različica {v}). SRAKA potrebuje 64-bitni Windows Server 2016 ali novejši.");
+            throw new SayException($"Ta Windows je prestar (različica {v}). SOKOL potrebuje 64-bitni Windows Server 2016 ali novejši.");
 
         Settings s;
         bool again = File.Exists(Places.Settings);
@@ -81,7 +81,7 @@ static partial class Setup
             (s, again) = (new Settings(), false);
         }
 
-        Console.WriteLine($"SRAKA {App.Version}: namestitev");
+        Console.WriteLine($"SOKOL {App.Version}: namestitev");
         Console.WriteLine(again ? "Enter pusti staro vrednost v oglatih oklepajih." : "V oglatih oklepajih je predlog. Enter ga sprejme.");
         Console.WriteLine();
 
@@ -161,7 +161,7 @@ static partial class Setup
         if (Path.GetPathRoot(p) != p) p = p.TrimEnd('\\');
         try
         {
-            if (new DriveInfo(p[..1]).DriveType == DriveType.Network) return Bad("To je omrežni pogon. SRAKA mora teči na strežniku, na katerem so risbe, in tam potrebuje pravo pot.");
+            if (new DriveInfo(p[..1]).DriveType == DriveType.Network) return Bad("To je omrežni pogon. SOKOL mora teči na strežniku, na katerem so risbe, in tam potrebuje pravo pot.");
         }
         catch (ArgumentException) { return Bad("Takšnega pogona ni."); }
         if (!Directory.Exists(p)) return Bad($"Mape {p} ni. Preveri črkovanje.");
@@ -203,7 +203,7 @@ static partial class Setup
         var r = sova.Try(s.Roots[0].Name, out string why);
         if (r is Reply.Taken or Reply.NeedFull) { Console.WriteLine("  V redu: SOVA odgovarja in sprejme ključ."); return; }
         Console.WriteLine("  " + why);
-        if (!Ask.Yes("  Vseeno namestim? SRAKA bo poskušala sama, dokler SOVA ne odgovori"))
+        if (!Ask.Yes("  Vseeno namestim? SOKOL bo poskušal sam, dokler SOVA ne odgovori"))
             throw new SayException("Končano. Nič ni bilo spremenjeno.");
     }
 
@@ -295,17 +295,17 @@ static partial class Setup
         {
             string access = StartAndWatch(s).FirstOrDefault(x => x.GetProperty("name").GetString() == r.Name) is { ValueKind: JsonValueKind.Object } j ? j.GetProperty("access").GetString()! : "?";
             if (access == "ok") { Console.WriteLine($"  {r.Path}: v redu"); continue; }
-            if (access != "denied") { Console.WriteLine($"  {r.Path}: {(access == "away" ? "mape ni ali je prazna" : "ni odgovora")}. SRAKA bo poskušala naprej."); continue; }
+            if (access != "denied") { Console.WriteLine($"  {r.Path}: {(access == "away" ? "mape ni ali je prazna" : "ni odgovora")}. SOKOL bo poskušal naprej."); continue; }
 
             Console.WriteLine($"  {r.Path}: storitev je ne sme brati.");
             var g = Choose(r);
-            if (g == null) { Console.WriteLine("  Pravice ni. SRAKA te mape ne bo poznala, dokler je ne dobi."); continue; }
+            if (g == null) { Console.WriteLine("  Pravice ni. SOKOL te mape ne bo poznal, dokler je ne dobi."); continue; }
             Scm.Stop();                                        // the rights of an account are read when it starts
             Console.WriteLine("  Dajem pravico. Pri veliki mapi to lahko traja dolgo; ne zapiraj okna ...");
             if (!Command(GiveCommand(g.Value))) Console.WriteLine("  Ni uspelo. Zgoraj piše, zakaj.");
             else { s.Grants.Add(g.Value); s.Save(Places.Settings); }
             bool ok = StartAndWatch(s).Any(x => x.GetProperty("name").GetString() == r.Name && x.GetProperty("access").GetString() == "ok");
-            Console.WriteLine(ok ? $"  {r.Path}: zdaj v redu" : $"  {r.Path}: storitev je še vedno ne sme brati. Glej »sraka status«.");
+            Console.WriteLine(ok ? $"  {r.Path}: zdaj v redu" : $"  {r.Path}: storitev je še vedno ne sme brati. Glej »sokol status«.");
         }
     }
 
@@ -396,7 +396,7 @@ static partial class Setup
         Console.WriteLine();
         Status();
         Console.WriteLine();
-        Console.WriteLine("Nameščeno. SRAKA se odslej zažene sama ob vsakem zagonu strežnika. Stanje pokaže ta ukaz:");
+        Console.WriteLine("Nameščeno. SOKOL se odslej zažene sam ob vsakem zagonu strežnika. Stanje pokaže ta ukaz:");
         Console.WriteLine($"  & \"{Places.Exe}\" status");
     }
 
@@ -404,7 +404,7 @@ static partial class Setup
 
     static string When(JsonElement j, string name, bool ago = true)
     {
-        if (j.GetProperty(name).ValueKind == JsonValueKind.Null) return "od zagona SRAKE še ne";
+        if (j.GetProperty(name).ValueKind == JsonValueKind.Null) return "od zagona SOKOLA še ne";
         var t = j.GetProperty(name).GetDateTime().ToLocalTime();
         var past = DateTime.Now - t;
         return $"{t:d. M. yyyy} ob {t:H:mm:ss}" + (!ago ? "" : past.TotalSeconds < 90 ? " (pravkar)" : past.TotalMinutes < 90 ? $" (pred {past.TotalMinutes:0} min)" : "");
@@ -414,15 +414,15 @@ static partial class Setup
     public static int Status()
     {
         Admin();
-        if (Scm.State() is not { } st) throw new SayException("SRAKA ni nameščena. Namesti jo ukaz »sraka setup«.");
+        if (Scm.State() is not { } st) throw new SayException("SOKOL ni nameščen. Namesti ga ukaz »sokol setup«.");
         if (st.State != 4)
         {
-            Console.WriteLine(st.State is 2 or 3 ? "SRAKA se pravkar zaganja ali ustavlja. Poskusi čez pol minute." : "SRAKA NE TEČE. Po napaki jo Windows sam zažene čez eno minuto. Če se to ne zgodi, zaženi ta ukaz:\n  Start-Service Sraka");
+            Console.WriteLine(st.State is 2 or 3 ? "SOKOL se pravkar zaganja ali ustavlja. Poskusi čez pol minute." : "SOKOL NE TEČE. Po napaki ga Windows sam zažene čez eno minuto. Če se to ne zgodi, zaženi ta ukaz:\n  Start-Service Sokol");
             return 1;
         }
-        if (ReadStatus(st.Pid) is not { } j) { Console.WriteLine("SRAKA teče, a stanja še ni zapisala. Poskusi čez nekaj sekund."); return 1; }
+        if (ReadStatus(st.Pid) is not { } j) { Console.WriteLine("SOKOL teče, a stanja še ni zapisal. Poskusi čez nekaj sekund."); return 1; }
         bool good = true;
-        Console.WriteLine($"SRAKA {j.GetProperty("version").GetString()} teče od {When(j, "started")}");
+        Console.WriteLine($"SOKOL {j.GetProperty("version").GetString()} teče od {When(j, "started")}");
         foreach (var f in j.GetProperty("folders").EnumerateArray())
         {
             void Say(string a, string b) => Console.WriteLine($"  {a + ":",-26}{b}");
@@ -484,8 +484,8 @@ static partial class Setup
     public static int Uninstall()
     {
         Admin();
-        if (Scm.State() == null && !Directory.Exists(Places.Program) && !Directory.Exists(Places.Data)) throw new SayException("SRAKA ni nameščena.");
-        if (!Ask.Yes("Odstranim SRAKO s tega strežnika? Risb se to ne dotakne")) throw new SayException("Nič ni bilo spremenjeno.");
+        if (Scm.State() == null && !Directory.Exists(Places.Program) && !Directory.Exists(Places.Data)) throw new SayException("SOKOL ni nameščen.");
+        if (!Ask.Yes("Odstranim SOKOLA s tega strežnika? Risb se to ne dotakne")) throw new SayException("Nič ni bilo spremenjeno.");
         bool all = Ask.Yes("Izbrišem tudi nastavitve, ključ in dnevnik?");
         Console.WriteLine("Ustavljam in odstranjujem storitev ...");
         Scm.Stop();
@@ -505,13 +505,13 @@ static partial class Setup
         if (string.Equals(Environment.ProcessPath, Places.Exe, StringComparison.OrdinalIgnoreCase))
         {
             // A running program cannot delete its own file, but it can move it away. Windows deletes it at the next start.
-            string away = Path.Join(Path.GetPathRoot(Places.Exe), "Windows", "Temp", $"sraka-{Guid.NewGuid():N}.exe");
+            string away = Path.Join(Path.GetPathRoot(Places.Exe), "Windows", "Temp", $"sokol-{Guid.NewGuid():N}.exe");
             File.Move(Places.Exe, away);
             later = MoveFileExW(away, null, 4);
         }
         if (Directory.Exists(Places.Program)) Directory.Delete(Places.Program, true);
         if (all && Directory.Exists(Places.Data)) Directory.Delete(Places.Data, true);
-        Console.WriteLine("SRAKA je odstranjena." + (all ? "" : $" Nastavitve in dnevnik so ostali v {Places.Data}."));
+        Console.WriteLine("SOKOL je odstranjen." + (all ? "" : $" Nastavitve in dnevnik so ostali v {Places.Data}."));
         if (later) Console.WriteLine("Zadnjo začasno datoteko izbriše Windows ob naslednjem zagonu strežnika.");
         return 0;
     }

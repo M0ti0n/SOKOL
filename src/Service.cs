@@ -5,12 +5,12 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 
-namespace Sraka;
+namespace Sokol;
 
 /// <summary>The program as a Windows service, straight on Windows' own functions, so that an unexpected end really counts as a failure.</summary>
 static unsafe partial class Service
 {
-    public const string Name = "Sraka";
+    public const string Name = "Sokol";
     const int Stopped = 1, StartPending = 2, StopPending = 3, Running = 4;
     static readonly ManualResetEventSlim end = new(false);
     static nint handle;
@@ -40,7 +40,7 @@ static unsafe partial class Service
         }
         catch (Exception e)
         {
-            Log.Problem($"SRAKA se ne more zagnati: {e.GetType().Name}: {e.Message}");
+            Log.Problem($"SOKOL se ne more zagnati: {e.GetType().Name}: {e.Message}");
             Tell(Stopped, 0, 1);                               // an error: Windows starts it again after a minute
             Environment.Exit(1);
         }
@@ -48,7 +48,7 @@ static unsafe partial class Service
         end.Wait();
         Tell(StopPending, 10_000);
         App.Stop();
-        Log.Mile("SRAKA se je ustavila.");
+        Log.Mile("SOKOL se je ustavil.");
         Tell(Stopped, 0);
     }
 
@@ -128,7 +128,7 @@ static unsafe partial class Scm
     public static void Install()
     {
         string command = $"\"{Places.Exe}\" service";
-        const string shown = "SRAKA (seznam risb za SOVO)";
+        const string shown = "SOKOL (seznam risb za SOVO)";
         if (State() == null)
         {
             nint m = OpenSCManagerW(null, null, 1 | 2);

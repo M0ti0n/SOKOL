@@ -1,14 +1,14 @@
 using System.ComponentModel;
 using System.Text;
-using Sraka;
+using Sokol;
 
 const string help = """
-    SRAKA pozna imena risb na tem strežniku in jih sproti sporoča SOVI.
+    SOKOL pozna imena risb na tem strežniku in jih sproti sporoča SOVI.
 
-      sraka check       prešteje risbe v mapi; ničesar ne pošlje (za prvi preizkus)
-      sraka setup       namesti, spremeni nastavitve ali posodobi
-      sraka status      pokaže, ali vse deluje
-      sraka uninstall   odstrani; risb se ne dotakne
+      sokol check       prešteje risbe v mapi; ničesar ne pošlje (za prvi preizkus)
+      sokol setup       namesti, spremeni nastavitve ali posodobi
+      sokol status      pokaže, ali vse deluje
+      sokol uninstall   odstrani; risb se ne dotakne
     """;
 
 string command = args.FirstOrDefault("").ToLowerInvariant();
@@ -16,14 +16,14 @@ string command = args.FirstOrDefault("").ToLowerInvariant();
 if (command == "service")                                      // started by Windows
 {
     Log.Events = true;
-    AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Problem($"SRAKA se je nepričakovano končala: {e.ExceptionObject}");
+    AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Problem($"SOKOL se je nepričakovano končal: {e.ExceptionObject}");
     bool ran = Service.Run(() =>
     {
         var s = Settings.Load(Places.Settings);
         App.Start(s, Secret.Show(s.Key));
-        Log.Mile($"SRAKA {App.Version} teče.");
+        Log.Mile($"SOKOL {App.Version} teče.");
     });
-    if (!ran) Console.WriteLine("Ta ukaz uporablja samo Windows. Poskusi: sraka status");
+    if (!ran) Console.WriteLine("Ta ukaz uporablja samo Windows. Poskusi: sokol status");
     return ran ? 0 : 1;
 }
 
@@ -34,7 +34,7 @@ if (command == "console" && args.Length == 2)                  // for the tests 
     Log.Console = true;
     using var end = new ManualResetEventSlim();
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; end.Set(); };
-    App.Start(Settings.Load(Places.Settings), Environment.GetEnvironmentVariable("SRAKA_KEY") ?? "");
+    App.Start(Settings.Load(Places.Settings), Environment.GetEnvironmentVariable("SOKOL_KEY") ?? "");
     end.Wait();
     App.Stop();
     return 0;
@@ -65,7 +65,7 @@ catch (SayException e) { Console.WriteLine(e.Message); return 1; }
 catch (Exception e) when (e is Win32Exception or IOException or UnauthorizedAccessException or TimeoutException)
 {
     Console.WriteLine($"Ni uspelo: {e.Message}");
-    Console.WriteLine("Poskusi še enkrat. Če se ponovi, pošlji to sporočilo tistemu, ki SRAKO vzdržuje.");
+    Console.WriteLine("Poskusi še enkrat. Če se ponovi, pošlji to sporočilo tistemu, ki SOKOLA vzdržuje.");
     return 1;
 }
 finally

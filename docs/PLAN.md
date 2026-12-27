@@ -1,6 +1,6 @@
 # Plan and decisions
 
-## What SRAKA is
+## What SOKOL is
 
 A Windows service on the server with the drawings. It keeps a live list of the drawing files and sends their **names** to SOVA, which does the searching. It has no window, no web page, no search,
 and opens no port. It never opens, reads, copies or changes a file.
@@ -21,6 +21,7 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 
 | Decision | Why |
 |---|---|
+| The name SOKOL (falcon: fast, and sees everything) | chosen by the owner before the first release, instead of the working name SRAKA |
 | .NET 10.0.16, SDK 10.0.405 | the long-term version in December 2026, supported until November 2028. Version 11 is not a long-term one. |
 | Windows Server 2016 or newer | .NET 10 also lists 2012 and 2012 R2, but only with Microsoft's paid extended updates, which have ended |
 | No packages at all | the service, encryption and event log use Windows directly. Nothing from third parties can break or be attacked. |
@@ -34,7 +35,7 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | The right `(CI)(RX)` on the drawings folder | it applies to folders only: the service sees names, sizes and times, and **cannot read the content of a drawing** even if it wanted to |
 | A local group is offered first, but only one that may read and nothing more | adding a member changes nothing in the folder and is quick. Groups of the domain cannot have this account as a member. |
 | `status` needs an administrator | only administrators may read the folder with the settings |
-| `C:\ProgramData\Sraka\log` also holds `status.json` | it is the only place where the service may write |
+| `C:\ProgramData\Sokol\log` also holds `status.json` | it is the only place where the service may write |
 | The installed program is not in the PATH | a server with other programs should not get its PATH changed. The setup shows the full command. |
 | `uninstall` run from the installed copy | a running program cannot delete itself. It is moved to `C:\Windows\Temp`, and Windows deletes it at the next restart. Run from the downloaded file nothing remains. |
 | Two commands that `help` does not show | `service` is what Windows starts, `console` is for the tests |
@@ -57,9 +58,8 @@ checklist in `NAVODILA.md`. Also not tested: Windows Server 2016 and 2019, Serve
 
 ## Open questions
 
-- The name SRAKA has to be confirmed before the first release. It is in the service, the folders and the repository.
 - Which version of Windows Server it is.
-- **Search for the other apps.** SRAKA gives the list to SOVA only. If other apps should search too, the simplest way is that they ask SOVA; that belongs into SOVA. SRAKA could also send to several
+- **Search for the other apps.** SOKOL gives the list to SOVA only. If other apps should search too, the simplest way is that they ask SOVA; that belongs into SOVA. SOKOL could also send to several
   addresses, but then every app would need its own list and its own search.
-- Should SOVA show "the folder is away" separately? Now only `sraka status` and the Event Log say it, because `hello` goes on. It would need one more field in `hello`.
+- Should SOVA show "the folder is away" separately? Now only `sokol status` and the Event Log say it, because `hello` goes on. It would need one more field in `hello`.
 - Signing the program (a certificate costs money every year) would end the questions of SmartScreen.

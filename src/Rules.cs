@@ -1,4 +1,4 @@
-namespace Sraka;
+namespace Sokol;
 
 /// <summary>Which names belong on the list (docs/PLAN.md, "Which files").</summary>
 static class Rules

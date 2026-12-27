@@ -5,7 +5,7 @@ using System.Security.Authentication;
 using System.Text;
 using System.Text.Json;
 
-namespace Sraka;
+namespace Sokol;
 
 /// <summary>SOVA wants the whole list again.</summary>
 sealed class NeedFullException : Exception;
@@ -49,19 +49,19 @@ sealed class Sova : IDisposable
                 case 200 when IsOk(a): return Reply.Taken;
                 case 409: return Reply.NeedFull;
                 case 401 or 403:
-                    why = $"SOVA ne sprejme ključa ({code}). V SOVI naredi nov ključ in zaženi »sraka setup«.";
+                    why = $"SOVA ne sprejme ključa ({code}). V SOVI naredi nov ključ in zaženi »sokol setup«.";
                     return Reply.BadKey;
                 case 400 or 413:
-                    why = $"SOVA je zavrnila sporočilo ({code}). To je napaka v SRAKI: pošlji dnevnik tistemu, ki jo vzdržuje.";
+                    why = $"SOVA je zavrnila sporočilo ({code}). To je napaka v SOKOLU: pošlji dnevnik tistemu, ki ga vzdržuje.";
                     return Reply.BadRequest;
                 case 404 or 405:
-                    why = $"SOVA na {Address} še ne pozna SRAKE ({code}). Posodobi SOVO.";
+                    why = $"SOVA na {Address} še ne pozna SOKOLA ({code}). Posodobi SOVO.";
                     return Reply.Away;
                 case 429 or >= 500:
                     why = $"SOVA na {Address} odgovarja z napako {code}. Preveri, ali strežnik SOVE deluje.";
                     return Reply.Away;
                 default:
-                    why = $"Na {Address} odgovarja nekaj, kar ni SOVA ({code}). Preveri naslov in zaženi »sraka setup«.";
+                    why = $"Na {Address} odgovarja nekaj, kar ni SOVA ({code}). Preveri naslov in zaženi »sokol setup«.";
                     return Reply.Away;
             }
         }
@@ -69,7 +69,7 @@ sealed class Sova : IDisposable
         catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
         {
             why = Certificate(e)
-                ? $"Potrdilo (certifikat) SOVE na {Address} ni zaupanja vredno. Namesti pravo potrdilo; SRAKA ga ne bo preskočila."
+                ? $"Potrdilo (certifikat) SOVE na {Address} ni zaupanja vredno. Namesti pravo potrdilo; SOKOL ga ne bo preskočil."
                 : $"SOVA ne odgovarja na {Address}. Preveri, ali strežnik SOVE deluje.";
             return Reply.Away;
         }

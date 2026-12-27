@@ -4,18 +4,18 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace Sraka;
+namespace Sokol;
 
 /// <summary>Where things are. The service may read the settings and write only into the "log" folder.</summary>
 static class Places
 {
-    public static string Program => Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Sraka");
-    public static string Exe => Path.Join(Program, "sraka.exe");
-    public static string Data = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Sraka");
+    public static string Program => Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Sokol");
+    public static string Exe => Path.Join(Program, "sokol.exe");
+    public static string Data = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Sokol");
     public static string Settings => Path.Join(Data, "settings.json");
     public static string Logs => Path.Join(Data, "log");
     public static string Status => Path.Join(Logs, "status.json");
-    public static string Log(int i) => Path.Join(Logs, i == 0 ? "sraka.log" : $"sraka.{i}.log");
+    public static string Log(int i) => Path.Join(Logs, i == 0 ? "sokol.log" : $"sokol.{i}.log");
 }
 
 readonly record struct Root(string Name, string Path);
@@ -84,7 +84,7 @@ sealed partial class Settings
 /// <summary>Windows' encryption (DPAPI) for this computer. Only somebody who may read the settings file on this very server can get the key back.</summary>
 static unsafe partial class Secret
 {
-    static readonly byte[] Purpose = "SRAKA key for SOVA"u8.ToArray();
+    static readonly byte[] Purpose = "SOKOL key for SOVA"u8.ToArray();
 
     public static string Hide(string key) => Convert.ToBase64String(Turn(Encoding.UTF8.GetBytes(key), true));
     public static string Show(string hidden) => Encoding.UTF8.GetString(Turn(Convert.FromBase64String(hidden), false));

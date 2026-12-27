@@ -1,16 +1,16 @@
 """Tests 1 to 10 and 13 of docs/PLAN.md: the list, the notices and the sending. Run: python tests/test_list.py
 
-SRAKA_EXE is the program. SRAKA_SEED and SRAKA_MINUTES are for the random work."""
+SOKOL_EXE is the program. SOKOL_SEED and SOKOL_MINUTES are for the random work."""
 import ctypes, os, random, signal, subprocess, sys, tempfile, threading, time, unittest
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from helper import WINDOWS, Sraka, difference, expected, raw, remove, same, until, write
+from helper import WINDOWS, Sokol, difference, expected, raw, remove, same, until, write
 from sova import Sova
 
 KEY = "sova_Zelo-Skrivno-9f3b1c7e"
-SEED = int(os.environ.get("SRAKA_SEED") or random.randrange(10**9))
-MINUTES = float(os.environ.get("SRAKA_MINUTES") or 4)
+SEED = int(os.environ.get("SOKOL_SEED") or random.randrange(10**9))
+MINUTES = float(os.environ.get("SOKOL_MINUTES") or 4)
 only_windows = unittest.skipUnless(WINDOWS, "only on Windows")
 
 
@@ -32,7 +32,7 @@ def run(*a, ok=True):
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.top = os.path.realpath(tempfile.mkdtemp(prefix="sraka-test-"))
+        self.top = os.path.realpath(tempfile.mkdtemp(prefix="sokol-test-"))
         self.d = os.path.join(self.top, "Narocila")
         os.mkdir(self.d)
         self.sova, self.programs, self.want_errors = Sova(KEY), [], False
@@ -54,7 +54,7 @@ class Base(unittest.TestCase):
         return os.path.join(self.d, *a)
 
     def go(self, **k):
-        s = Sraka(self.d, k.pop("url", self.sova.url), key=k.pop("key", KEY), **k)
+        s = Sokol(self.d, k.pop("url", self.sova.url), key=k.pop("key", KEY), **k)
         self.programs.append(s)
         return s
 
@@ -143,7 +143,7 @@ class Rules(Base):
         k = ctypes.WinDLL("kernel32", use_last_error=True)
         k.CreateFileW.restype = ctypes.c_void_p
         h = k.CreateFileW(self.p("dedup.dwg"), 0x40000000, 0, None, 3, 0x02200000, None)
-        data = b"SRAKA test"
+        data = b"SOKOL test"
         # a tag that is not a link and not Microsoft's, with its GUID
         buffer = (0x00000042).to_bytes(4, "little") + len(data).to_bytes(2, "little") + b"\0\0" + bytes(range(16)) + data
         n = ctypes.c_ulong()
@@ -351,7 +351,7 @@ class Many(Base):
 
     def test_random_work(self):
         r = random.Random(SEED)
-        print(f"    SRAKA_SEED={SEED} SRAKA_MINUTES={MINUTES}")
+        print(f"    SOKOL_SEED={SEED} SOKOL_MINUTES={MINUTES}")
         words = ["RISBE", "risbe", "Plošča", "Čep", "žleb", "PDF", "N26-0001", "sklop 1", "a b", "stari", "~tmp", ".skrito"]
         ends = [".dwg", ".dwg", ".dxf", ".pdf", ".PDF", ".tif", ".step", ".bak", ".tmp", ".txt", ".DWG"]
 
@@ -523,7 +523,7 @@ class Away(Base):
     def test_https(self):
         """A certificate that Windows does not trust is refused; the key is not sent. When Windows trusts it, everything goes on by itself."""
         cert, private = os.path.join(self.top, "c.pem"), os.path.join(self.top, "k.pem")
-        run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=sraka-test", "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", private, "-out", cert)
+        run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=sokol-test", "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", private, "-out", cert)
         self.sova.off()
         self.sova = Sova(KEY, certificate=(cert, private))
         write(self.p("a.dwg"))
@@ -534,7 +534,7 @@ class Away(Base):
         try:
             same(self.sova, self.d, 60)
         finally:
-            run("certutil", "-delstore", "Root", "sraka-test")
+            run("certutil", "-delstore", "Root", "sokol-test")
 
     def test_more_changes_than_fit(self):
         """More than 100,000 changes while SOVA is away: they are dropped and the whole list is sent."""
@@ -700,5 +700,5 @@ class Names(Base):
 
 
 if __name__ == "__main__":
-    print(f"SRAKA_SEED={SEED}")
+    print(f"SOKOL_SEED={SEED}")
     unittest.main(verbosity=2)

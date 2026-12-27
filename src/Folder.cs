@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Sraka;
+namespace Sokol;
 
 /// <summary>A folder on the list, with its folders and its drawings.</summary>
 sealed class Node(string name, Node? up, bool inside)
@@ -205,7 +205,7 @@ sealed class Folder
     string GoneText => $"Mape {Path} ni. Preveri, ali je disk priključen in ali se mapa še tako imenuje.";
     string EmptyText => $"Mapa {Path} je prazna. To ne šteje kot izbrisane risbe. Preveri, ali je pravi disk priključen.";
     string BrokenText => $"Windows je nehal sporočati spremembe v mapi {Path}. Seznam se sam preveri znova.";
-    string DeniedText => $"SRAKA ne sme brati mape {Path}. Zaženi »sraka setup«, ki ponudi pravico za branje.";
+    string DeniedText => $"SOKOL ne sme brati mape {Path}. Zaženi »sokol setup«, ki ponudi pravico za branje.";
 
     /// <summary>Makes one folder on the list the same as on the disk. New folders come to "found". Returns the number of differences.</summary>
     int CompareOne(Node dir, bool deep, Stack<Node> found, bool first)
@@ -519,7 +519,7 @@ sealed class Folder
         return t > DateTime.Now ? t : t.AddDays(1);
     }
 
-    /// <summary>For "sraka check": makes the list once, without watching and without sending.</summary>
+    /// <summary>For "sokol check": makes the list once, without watching and without sending.</summary>
     public Dictionary<string, int> CountOnce()
     {
         mark = Disk.Mark(raw, out bool denied);

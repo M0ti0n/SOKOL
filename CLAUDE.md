@@ -1,4 +1,4 @@
-# Rules for working on SRAKA
+# Rules for working on SOKOL
 
 - Write, test, commit and push. **Do not publish a release until the owner says "go".** The release is made by starting the workflow `build` by hand.
 - Do not change the SOVA repository. The agreement with SOVA is `docs/PROTOCOL.md`. If it has to change, change it there and tell the owner clearly.
@@ -9,4 +9,4 @@
 - Look up current versions (.NET, actions, runner); do not answer from memory. Pin exact versions.
 - If something cannot be tested, say so. Do not write that it works.
 - Only what is in `docs/PLAN.md` is built. Ideas go there under "Open questions".
-- SRAKA never opens, reads, copies or changes a drawing, and never opens a port.
+- SOKOL never opens, reads, copies or changes a drawing, and never opens a port.
