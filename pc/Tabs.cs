@@ -67,7 +67,7 @@ namespace Sokol.Pc
 
         void Arrange()
         {
-            int button = Unit * 2, room = Width - 2 * Edge - button, least = Unit * 6;
+            int button = Unit * 2, room = Width - 2 * Edge - button, least = Unit * 15 / 2;        // an order number still has room
             shown = titles.Length;
             if (shown * least > room) shown = Math.Max(1, Math.Min(shown, (room - button) / least));
             if (shown < titles.Length) room -= button;
