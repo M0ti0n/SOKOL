@@ -4,7 +4,7 @@ param([long]$Window, [int]$MostChildren = 40)
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
 $out = New-Object Collections.ArrayList
-function Walk($e, $parent, $depth) {
+function Walk($e, [int]$parent, [int]$depth) {
     try { $c = $e.Current; $r = $c.BoundingRectangle } catch { return }
     $me = $out.Count
     $box = if ($r.IsEmpty -or [double]::IsInfinity($r.Width)) { $null } else { @([int]$r.Left, [int]$r.Top, [int]$r.Right, [int]$r.Bottom) }
