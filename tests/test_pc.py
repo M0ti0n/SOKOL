@@ -1,6 +1,6 @@
 """The window for the computers, on a real Windows: it is started, typed into, and a file is opened over the network with the program that Windows has for it.
 Run: python tests/test_pc.py   (SOKOL_PC is the program). It changes the window's own settings and makes a share, so not on a computer that is in use."""
-import base64, ctypes, os, struct, subprocess, sys, tempfile, time, unittest, winreg, zlib
+import base64, ctypes, os, pathlib, struct, subprocess, sys, tempfile, time, unittest, winreg, zlib
 from ctypes import wintypes as w
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -120,6 +120,10 @@ class Pc(unittest.TestCase):
     def type(self, s):
         u.SendMessageW(self.part("EDIT"), 0x0C, 0, ctypes.cast(ctypes.create_unicode_buffer(s), w.LPVOID))
 
+    def first(self):
+        """what is chosen in the list: its name is what a screen reader would say"""
+        return u.SendMessageW(self.part("LISTVIEW"), 0x100C, ctypes.c_size_t(-1).value, 2)
+
     def rows(self):
         return u.SendMessageW(self.part("LISTVIEW"), 0x1004, 0, None)
 
@@ -139,26 +143,26 @@ class Pc(unittest.TestCase):
         u.PostMessageW(ok, 0xF5, 0, 0)
         until(lambda: self.rows() == 62, 10, "all files, the newest first")
         # typing
-        self.type("n260003 plosca")
-        until(lambda: self.rows() == 4, 5, "found")
+        self.type("n26-0003")
+        until(lambda: self.rows() == 16, 5, "found")
         time.sleep(0.5)
         picture(self.main(), "iskanje")
-        # Enter chooses the first one, the second Enter opens it
+        # Enter chooses the first one, the second Enter opens it. Enter comes at once, before the answer to the new words
         self.type("ponudba")
-        until(lambda: self.rows() == 1, 5)
         self.key(self.part("EDIT"), 0x0D)
-        time.sleep(0.5)
+        until(lambda: self.rows() == 1 and self.first() == 0, 5)
         self.key(self.part("LISTVIEW"), 0x0D)
-        until(lambda: os.path.exists(MARK) and open(MARK, encoding="utf-8").read(), 20, "opened in its program")
-        got = open(MARK, encoding="utf-8").read()
+        until(lambda: pathlib.Path(MARK).read_text("utf-8"), 20, "opened in its program")
+        got = pathlib.Path(MARK).read_text("utf-8")
         print("    opened: " + got)
         self.assertEqual(got.lower(), (self.share + "\\2026\\N26-0003 Peskalni stroj\\Ponudba & cene, 100 % (č š ž).sokoltest").lower())
         os.remove(MARK)
         # a program is not started without a question
         self.type("program.cmd")
-        until(lambda: self.rows() == 1, 5)
+        time.sleep(1)
+        self.assertEqual(self.rows(), 1)
         self.key(self.part("EDIT"), 0x0D)
-        time.sleep(0.5)
+        until(lambda: self.first() == 0, 5)
         self.key(self.part("LISTVIEW"), 0x0D)
         until(self.dialog, 10, "the question")
         self.assertTrue(any("To je program" in text(c) for c in children(self.dialog())))

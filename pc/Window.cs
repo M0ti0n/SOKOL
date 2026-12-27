@@ -85,6 +85,7 @@ namespace Sokol.Pc
         Answer answer = new Answer();
         int sort = -1;                                         // -1: the best first
         bool down, away;
+        bool old, chooseWhenDone;                              // old: the list on the screen is not yet for the words in the box
 
         static CultureInfo MakeCulture() { var c = (CultureInfo)CultureInfo.GetCultureInfo("sl-SI").Clone(); c.NumberFormat.NumberGroupSeparator = "."; return c; }
 
@@ -152,7 +153,7 @@ namespace Sokol.Pc
             list.ColumnClick += (s, e) => SortBy(e.Column);
             list.KeyDown += ListKey;
             box.KeyDown += BoxKey;
-            box.TextChanged += (s, e) => { typing.Stop(); typing.Start(); };
+            box.TextChanged += (s, e) => { old = true; chooseWhenDone = false; typing.Stop(); typing.Start(); };
             kind.SelectedIndexChanged += (s, e) => Search(true);
             settings.Click += (s, e) => AskServer();
             typing.Tick += (s, e) => { typing.Stop(); Search(true); };
@@ -192,6 +193,7 @@ namespace Sokol.Pc
         async void Search(bool fromTop)
         {
             if (server == null) return;
+            fromTop |= old;                                    // a refresh must not take the place of a new search
             if (running != null) running.Cancel();
             var mine = running = new CancellationTokenSource();
             var clock = Stopwatch.StartNew();
@@ -224,6 +226,7 @@ namespace Sokol.Pc
         void Show(Answer a, bool fromTop, long ms)
         {
             away = false;
+            if (fromTop) old = typing.Enabled;
             string chosen = Chosen() == null ? null : Chosen().Folder + "\\" + Chosen().Name;
             answer = a;
             CheckShares(a);
@@ -241,11 +244,13 @@ namespace Sokol.Pc
             note.Visible = a.Items.Count == 0;
             note.Text = a.Files == 0 ? (a.Listing ? "SOKOL še dela seznam. Počakaj malo." : "Seznam na strežniku je prazen.") : "Nič ni najdeno. Poskusi z manj besedami.";
             left.Text = box.Text.Trim().Length == 0 ? "Zadnje spremenjeno" : "Najdenih: " + N(a.Count) + (a.Count > a.Items.Count ? ", prikazanih prvih " + N(a.Items.Count) : "") + "  (" + ms + " ms)";
+            if (!old && chooseWhenDone) { chooseWhenDone = false; if (a.Items.Count > 0) ToList(); }
             right.Text = (a.Listing ? "Seznam še nastaja: " : "Na seznamu: ") + N(a.Files) + " datotek";
         }
 
         void Away(string why = null)
         {
+            chooseWhenDone = false;
             away = true;
             answer = new Answer();
             list.VirtualListSize = 0;
@@ -261,14 +266,15 @@ namespace Sokol.Pc
         {
             if (i >= answer.Items.Count) return new ListViewItem(new[] { "", "", "", "" });
             var f = answer.Items[i];
-            return new ListViewItem(new[] { f.Name, f.Folder, f.IsFolder ? "" : N((f.Size + 1023) / 1024) + " kB", f.IsFolder ? "" : f.Time.ToString("d. M. yyyy  H:mm", CultureInfo.InvariantCulture) }) { ImageKey = IconFor(f) };
+            return new ListViewItem(new[] { f.Name, f.Folder, f.IsFolder ? "" : N((f.Size + 1023) / 1024) + " kB", f.IsFolder ? "" : f.Time.ToString("d. M. yyyy  H:mm", CultureInfo.InvariantCulture) }) { ImageIndex = IconFor(f) };
         }
 
-        string IconFor(Found f)
+        /// <summary>By number: a list that asks for its rows (VirtualMode) does not know the pictures by name.</summary>
+        int IconFor(Found f)
         {
             string x = f.IsFolder ? "\\" : "." + Path.GetExtension(f.Name).TrimStart('.').ToLowerInvariant();
             if (!icons.Images.ContainsKey(x)) { var b = Native.Icon(x == "." ? "" : x, f.IsFolder) ?? new Bitmap(16, 16); icons.Images.Add(x, b); }
-            return x;
+            return icons.Images.IndexOfKey(x);
         }
 
         void SortBy(int column)
@@ -361,18 +367,23 @@ namespace Sokol.Pc
 
         void BoxKey(object sender, KeyEventArgs e)
         {
-            if ((e.KeyCode == Keys.Down || e.KeyCode == Keys.PageDown || e.KeyCode == Keys.Enter) && answer.Items.Count > 0)
+            if (e.KeyCode == Keys.Down || e.KeyCode == Keys.PageDown || e.KeyCode == Keys.Enter)
             {
-                bool open = e.KeyCode == Keys.Enter && list.SelectedIndices.Count > 0;
-                if (list.SelectedIndices.Count == 0) list.SelectedIndices.Add(0);
-                list.Items[list.SelectedIndices[0]].Focused = true;
-                list.Focus();
-                if (open) { if (e.Control) OpenFolder(); else Open(); }
+                if (old) chooseWhenDone = true;                // somebody types faster than the answer comes: never choose from the list before
+                else if (answer.Items.Count > 0) ToList();
             }
             else if (e.KeyCode == Keys.Escape) box.Clear();
             else if (e.KeyCode == Keys.F5) Search(true);
             else return;
             e.Handled = e.SuppressKeyPress = true;
+        }
+
+        /// <summary>From the box to the list. Opening needs one more Enter there.</summary>
+        void ToList()
+        {
+            if (list.SelectedIndices.Count == 0) list.SelectedIndices.Add(0);
+            list.Items[list.SelectedIndices[0]].Focused = true;
+            list.Focus();
         }
 
         void ListKey(object sender, KeyEventArgs e)
