@@ -339,7 +339,7 @@ class Installed(unittest.TestCase):
 
     def test_15_only_the_search(self):
         """Without SOVA at all, on another port; then the search is switched off and SOVA is on."""
-        t = sokol(self.exe, "setup", lines=["", "8123", "", self.d, "", "", "", "", "", "d"])
+        t = sokol(self.exe, "setup", lines=["", "8123", "", self.d, "", "", "", "d"])
         self.assertIn("Naslov za okno SOKOL: " + os.environ["COMPUTERNAME"] + ":8123", t)
         self.assertNotIn("stik s SOVO", t)
         until(lambda: ask(8123, "/api/search", {"q": "ponudba"})[1]["found"] == 1, 10)

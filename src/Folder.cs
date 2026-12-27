@@ -14,6 +14,8 @@ sealed class Node(string name, Node? up, bool inside)
 
     /// <summary>The path from the chosen folder, with "/". Stays right for a node that was taken off the list.</summary>
     public string Rel => Up == null ? "" : Up.Up == null ? Name : Up.Rel + "/" + Name;
+    string? kept;
+    public string RelForSort => kept ??= Rel;                 // comparing many paths: made only once, and only when somebody sorts by folder
     public string Of(string file) => Up == null ? file : Rel + "/" + file;
     public bool Live { get { for (var n = this; n != null; n = n.Up) if (n.Gone) return false; return true; } }
 }

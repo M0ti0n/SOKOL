@@ -89,7 +89,8 @@ static partial class Setup
         string key = AskSova(s, again);
         AskFolders(s);
 
-        string inside = Ask.Line("Slike in PDF štejejo samo v mapah s tem imenom (več imen loči z vejico)", string.Join(", ", s.Inside));
+        string inside = string.Join(", ", s.Inside);
+        if (s.Url.Length > 0) inside = Ask.Line("SOVA dobi slike in PDF samo iz map s tem imenom (več imen loči z vejico)", inside);
         s.Inside = [.. inside.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase)];
         while (true)
         {
@@ -164,13 +165,13 @@ static partial class Setup
         {
             string p = Ask.Line("Mapa", r.Path);
             if (p == "-") continue;
-            if (GoodFolder(p, list) is { } full) list.Add(new(p == r.Path ? r.Name : AskName(full, r.Name, list), full, AskShare(s, full, p == r.Path ? r.Share : "")));
+            if (GoodFolder(p, list) is { } full) list.Add(new(p == r.Path ? r.Name : AskName(s, full, r.Name, list), full, AskShare(s, full, p == r.Path ? r.Share : "")));
         }
         while (true)
         {
             string p = Ask.Line(list.Count == 0 ? "Mapa" : "Še ena mapa (Enter = ne)");
             if (p.Length == 0) { if (list.Count > 0) break; continue; }
-            if (GoodFolder(p, list) is { } full) list.Add(new(AskName(full, "", list), full, AskShare(s, full, "")));
+            if (GoodFolder(p, list) is { } full) list.Add(new(AskName(s, full, "", list), full, AskShare(s, full, "")));
         }
         s.Roots = list;
     }
@@ -261,7 +262,7 @@ static partial class Setup
         return p;
     }
 
-    static string AskName(string path, string old, List<Root> have)
+    static string AskName(Settings s, string path, string old, List<Root> have)
     {
         string hint = old;
         if (hint.Length == 0)
@@ -270,6 +271,12 @@ static partial class Setup
             hint = NotName().Replace(plain, "-").Trim('-');
             if (hint.Length == 0) hint = "risbe";
             if (hint.Length > 40) hint = hint[..40].Trim('-');
+        }
+        if (s.Url.Length == 0)                                  // only SOVA needs it, so nobody is asked
+        {
+            string free = hint;
+            for (int i = 2; have.Any(r => r.Name == free); i++) free = hint[..Math.Min(hint.Length, 37)] + "-" + i;
+            return free;
         }
         while (true)
         {

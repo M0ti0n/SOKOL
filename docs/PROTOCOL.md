@@ -85,7 +85,7 @@ They come after `done`, in the same `run`, and `n` goes on.
 After a minute with nothing else to send:
 
 ```json
-{"v": 1, "kind": "hello", "root": "narocila", "run": "7f3a0c5e9b1d4f2286aa31c07de45b90", "n": 3, "count": 48211, "version": "0.1.0"}
+{"v": 1, "kind": "hello", "root": "narocila", "run": "7f3a0c5e9b1d4f2286aa31c07de45b90", "n": 3, "count": 48211, "version": "0.2.0"}
 ```
 
 - `n` is the number of the **last request that was sent**, not a new one.
@@ -127,7 +127,7 @@ SOVA should store the live list together with its `run` and last `n`. Then a res
 
 ## What SOKOL leaves out
 
-Files that cannot be sent (names that are not valid Unicode), hidden and system files, names that begin with `~` or `.`, links, and folders it may not read. PDF files and pictures are only sent from
+Files that cannot be sent (names that are not valid Unicode), hidden and system files, names that begin with `~` or `.`, links, and folders it may not read. This is about SOVA only: SOKOL's own search (docs/SEARCH.md) knows all files. PDF files and pictures are only sent from
 inside a folder named `RISBE` (a setting). SOVA must still check every `p` itself and only ever open files that are on the list, below the folder that an administrator connected with this `root`.
 
 ## What was made more exact than in the first draft

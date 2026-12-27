@@ -290,7 +290,7 @@ namespace Sokol.Pc
         {
             if (f == null) return false;
             if (f.Full.Length > 0) return true;
-            Say("Strežnik ne ve, kako ta mapa odpre na tvojem računalniku.\nNa strežniku zaženi »sokol setup« in vpiši pot do mape na drugih računalnikih.");
+            Say("Strežnik ne ve, kako se ta mapa odpre na tvojem računalniku.\nNa strežniku zaženi »sokol setup« in vpiši pot do mape na drugih računalnikih.");
             return false;
         }
 

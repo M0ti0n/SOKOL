@@ -171,7 +171,7 @@ sealed class Hits(int most, Order order, bool down) : IComparer<Hit>
             Order.Name => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name),
             Order.Size => a.Size.CompareTo(b.Size),
             Order.Time => a.Time.CompareTo(b.Time),
-            Order.Path => a.Folder != b.Folder ? a.Folder.CompareTo(b.Folder) : a.Dir == b.Dir ? 0 : StringComparer.OrdinalIgnoreCase.Compare(a.Dir.Rel, b.Dir.Rel),
+            Order.Path => a.Folder != b.Folder ? a.Folder.CompareTo(b.Folder) : a.Dir == b.Dir ? 0 : StringComparer.OrdinalIgnoreCase.Compare(a.Dir.RelForSort, b.Dir.RelForSort),
             _ => 0,
         };
         if (c != 0) return down ? -c : c;

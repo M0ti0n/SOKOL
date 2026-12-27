@@ -2,10 +2,17 @@
 
 ## What SOKOL is
 
-A Windows service on the server with the drawings. It keeps a live list of the drawing files and sends their **names** to SOVA, which does the searching. It has no window, no web page, no search,
-and opens no port. It never opens, reads, copies or changes a file.
+Two programs:
 
-## Which files
+- **`sokol.exe`**, a Windows service on the server with the files. It keeps a live list of all files and folders in the chosen folders, answers searches, and sends the names of the **drawings** to SOVA.
+  It never opens, reads, copies or changes a file.
+- **`sokol-iskanje.exe`** (since 0.2.0), a window for the computers, like the program "Everything". It asks the service, and opens a file over the network with the rights of the person who uses it.
+
+Each half can be switched off in the setup: only the search, or only SOVA.
+
+## Which files go to SOVA
+
+The search has all files (except those that are always left out). SOVA gets only these:
 
 | Files | Where |
 |---|---|
@@ -21,10 +28,18 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 
 | Decision | Why |
 |---|---|
+| **0.2.0, decided by the owner:** SOKOL replaces "Everything" for the files on the server | search over all files, a window, open in the usual program. No page for tablets: SOVA and DETEL do that and can ask SOKOL |
+| No sign-in for the search | as with "Everything" now, everybody in the network can see the names. The setup says so before it asks for folders. Folders that not everybody may see must not be chosen. |
+| The window is a program, not a web page | a web page may not open a file from the network in AutoCAD |
+| The window uses .NET Framework 4.8 | it is a part of Windows 10 and 11: one file below 1 MB, nothing to install |
+| The window opens files with the person's own rights | so the service still needs no right to read them, and nobody can open more than before |
+| The window asks before it starts a program (`.exe`, `.cmd` ...) and when the server suddenly names another place for a folder | http is not encrypted; somebody in the network could pretend to be the server |
+| Requests with an `Origin` header are refused | so a page on the internet cannot ask through somebody's browser |
+| Windows itself (http.sys) holds the port | the service needs no more rights, and its process listens nowhere |
 | The name SOKOL (falcon: fast, and sees everything) | chosen by the owner before the first release, instead of the working name SRAKA |
 | .NET 10.0.16, SDK 10.0.405 | the long-term version in December 2026, supported until November 2028. Version 11 is not a long-term one. |
 | Windows Server 2016 or newer | .NET 10 also lists 2012 and 2012 R2, but only with Microsoft's paid extended updates, which have ended |
-| No packages at all | the service, encryption and event log use Windows directly. Nothing from third parties can break or be attacked. |
+| No packages in the service | the service, encryption and event log use Windows directly. Nothing from third parties can break or be attacked. |
 | **A notice only says where to look** | after 2 quiet seconds that place is compared with the disk. So the order of notices, a lost one, or what a CAD program does while saving do not matter. |
 | What is missing in a comparison is looked at once more after 2 seconds | it may be in the middle of saving |
 | At most 15 seconds of waiting | a file that changes without a pause is still sent. A deletion always waits for the 2 quiet seconds. |
@@ -40,7 +55,7 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | `uninstall` run from the installed copy | a running program cannot delete itself. It is moved to `C:\Windows\Temp`, and Windows deletes it at the next restart. Run from the downloaded file nothing remains. |
 | Two commands that `help` does not show | `service` is what Windows starts, `console` is for the tests |
 
-## The tests (section 10 of the task)
+## The tests
 
 | # | Where |
 |---|---|
@@ -52,14 +67,17 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | 11, 12 | `test_service.py` |
 | 13 | after every single test of `test_list.py`, and in `test_service.py` |
 | 14 | `measure.py` |
+| search, MCP | `test_search.py` |
+| the window | `test_pc.py`: typing, opening over a share, server away, a program is asked about |
 
 **Not tested, because a GitHub runner cannot do it: a restart of the whole server.** The start type, the account and the start without SOVA and without the folder are tested; the restart itself is in the
-checklist in `NAVODILA.md`. Also not tested: Windows Server 2016 and 2019, Server Core, a server in a domain, a real volume with deduplication (only a file with such a tag), and a real SOVA.
+checklist in `NAVODILA.md`. Also not tested: Windows Server 2016 and 2019, Server Core, a server in a domain, the window on Windows 10 and 11 (only on Windows Server with a desktop), several screens with different scaling, a real AI at `/mcp`, a real volume with deduplication (only a file with such a tag), and a real SOVA.
 
 ## Open questions
 
 - Which version of Windows Server it is.
-- **Search for the other apps.** SOKOL gives the list to SOVA only. If other apps should search too, the simplest way is that they ask SOVA; that belongs into SOVA. SOKOL could also send to several
-  addresses, but then every app would need its own list and its own search.
+- **Files on the computer itself** as a separate choice in the window (wished by the owner, for later).
+- KOS, GNEZDO, DETEL and SOVA can ask SOKOL (`docs/SEARCH.md`); their part is in their own repositories.
+- Tray icon and a key that opens the window from everywhere, as in "Everything".
 - Should SOVA show "the folder is away" separately? Now only `sokol status` and the Event Log say it, because `hello` goes on. It would need one more field in `hello`.
 - Signing the program (a certificate costs money every year) would end the questions of SmartScreen.
