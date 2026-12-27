@@ -38,7 +38,7 @@ def tree(h):
     try:
         return json.loads(r.stdout.decode("utf-8"))
     except ValueError:
-        raise AssertionError("no answer from UI Automation: " + r.stderr.decode("utf-8", "replace")[:500])
+        raise RuntimeError("no answer from UI Automation: " + r.stderr.decode("utf-8", "replace")[:500])
 
 
 def measure(text, points=9, width=None):

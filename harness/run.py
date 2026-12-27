@@ -78,6 +78,19 @@ def inside(module, only):
     unittest.defaultTestLoader.loadTestsFromNames(names).run(Tell())
 
 
+def short(text):
+    """a traceback without what does not help: only the places in the harness, and the message"""
+    text = text.strip().split("During handling of the above exception, another exception occurred:")[-1].strip()
+    l, keep = text.splitlines(), []
+    at = max((i for i, x in enumerate(l) if x.startswith('  File "')), default=-1)
+    for i, x in enumerate(l[:at + 1]):
+        m = re.match(r'  File "(.*)", line (\d+), in (\w+)', x)
+        if m and os.path.basename(os.path.dirname(m[1].replace("\\", "/"))) in ("harness", "tests"):
+            keep.append(f"{os.path.basename(m[1].replace(chr(92), '/'))}:{m[2]} {m[3]}: {l[i + 1].strip() if i + 1 < len(l) else ''}")
+    rest = [x for x in l[at + 1:] if x.strip(" ~^")]
+    return "\n".join(keep + rest[1:] if at >= 0 else rest)
+
+
 # ---- outside ----------------------------------------------------------------------------------------------------------
 def stop(text):
     print(text)
@@ -142,7 +155,8 @@ def run(module, only, env, minutes, log, results):
             results.append({"id": i, "result": m["result"], "seconds": m["seconds"], "why": m.get("why"), "bad": m["bad"], "lines": now["lines"]})
             print(f"--- {m['result']} ({m['seconds']} s) {m.get('why') or ''}", flush=True)
             for b in m["bad"]:
-                print("    " + b.get("at", "") + " " + b["text"].strip().splitlines()[-1][:300], flush=True)
+                b["text"] = short(b["text"])
+                print("    " + b.get("at", "") + " " + next((x for x in b["text"].splitlines() if "Error" in x), b["text"][-300:])[:300], flush=True)
             now = {"id": module, "lines": []}
     p.wait()
     clock.cancel()
@@ -174,9 +188,11 @@ def report(out, results, facts):
             if r["why"]:
                 l += [f"Why: {r['why']}", ""]
             for b in r["bad"]:
-                l += [f"**At {b['at']}**" if b.get("at") else "", "", "```", b["text"].strip()[-2500:], "```", ""]
+                l += [f"**At {b['at']}**" if b.get("at") else "", "", "```", b["text"][-2500:], "```", ""]
             if kinds[0] == "FAIL":
                 l += ["What it printed:", "", "```", "\n".join(r["lines"][-25:])[-3000:], "```", "", "Again:", "", "```", f"python harness/run.py --test-computer {facts['how']} --only {r['id']}", "```", ""]
+    if results and all(r["result"] == "NOT RUN" for r in results):
+        l += ["**Nothing was tested.**", ""]
     l += ["## To judge", "", "The harness cannot decide these. Look at each one and at the pictures.", ""]
     l += [f"- `{r['id']}`: {x[6:]}" for r in results for x in r["lines"] if x.startswith("NOTE: ")]
     l += ["", "## Passed", "", "| Case | Seconds | What |", "|---|---|---|"] + [f"| `{r['id']}` | {r['seconds']} | {about.get(r['id'], '')} |" for r in results if r["result"] == "PASS"]

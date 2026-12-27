@@ -8,7 +8,7 @@ function Walk($e, $parent, $depth) {
     try { $c = $e.Current; $r = $c.BoundingRectangle } catch { return }
     $me = $out.Count
     $box = if ($r.IsEmpty -or [double]::IsInfinity($r.Width)) { $null } else { @([int]$r.Left, [int]$r.Top, [int]$r.Right, [int]$r.Bottom) }
-    [void]$out.Add([ordered]@{ i = $me; parent = $parent; type = $c.ControlType.ProgrammaticName -replace '^ControlType\.', ''; name = [string]$c.Name; box = $box; off = $c.IsOffscreen; on = $c.IsEnabled })
+    [void]$out.Add([ordered]@{ i = $me; parent = $parent; type = ($c.ControlType.ProgrammaticName -replace '^ControlType\.', ''); name = [string]$c.Name; box = $box; off = $c.IsOffscreen; on = $c.IsEnabled })
     if ($depth -ge 7) { return }
     $n = 0
     $k = $walker.GetFirstChild($e)
