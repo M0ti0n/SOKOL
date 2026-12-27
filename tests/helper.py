@@ -56,7 +56,7 @@ def until(what, seconds, why="", step=0.05):
         try:
             if what():
                 return time.time() - t
-        except (KeyError, FileNotFoundError):
+        except (KeyError, FileNotFoundError, StopIteration):
             pass
         if time.time() - t > seconds:
             raise AssertionError(f"not in {seconds} s: {why}")
