@@ -82,6 +82,8 @@ def layout(h, headers=True):
     seen = [x for x in e if x["i"] not in skip and x["box"] and x["i"] and not x["off"] and x["box"][2] > x["box"][0]]
     say = lambda x: f"{x['type']} »{x['name'][:60]}« {x['box']}"
     status = {x["i"] for x in e if x["type"] == "StatusBar"}
+    if not any(x["type"] in ("Button", "Edit", "Text") for x in seen):
+        raise RuntimeError("no button, field or text is seen in the window, so nothing can be checked: " + str([(x["type"], x["name"][:30]) for x in e[:12]]))
     middle = 11 / LETTERS if t.text(h).startswith("SOKOL") and "nastavitve" not in t.text(h) else 9      # the message in the middle has its own size
     single = [x for x in seen if x["type"] in ("Edit", "ComboBox", "Button", "Text", "CheckBox")]
     for x in single:

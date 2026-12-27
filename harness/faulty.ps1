@@ -1,4 +1,4 @@
-# A window for h_self.py. With -Faults it has four planted mistakes; without, it is in order. It proves that the layout checks really find something.
+﻿# A window for h_self.py. With -Faults it has four planted mistakes; without, it is in order. It proves that the layout checks really find something.
 param([switch]$Faults)
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()

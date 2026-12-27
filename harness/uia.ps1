@@ -1,7 +1,9 @@
 # Everything that a screen reader would see in one window, with its place on the screen, as JSON. For ui.py.
 param([long]$Window, [int]$MostChildren = 40)
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, UIAutomationClientsideProviders
+# Without this line PowerShell calls every old control "Pane", and a check that looks for buttons finds none.
+[Windows.Automation.ClientSettings]::RegisterClientSideProviders([UIAutomationClientsideProviders.UIAutomationClientSideProviders]::ClientSideProviderDescriptionTable)
 $walker = [Windows.Automation.TreeWalker]::ControlViewWalker
 $out = New-Object Collections.ArrayList
 function Walk($e, [int]$parent, [int]$depth) {
