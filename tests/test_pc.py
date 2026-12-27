@@ -417,6 +417,8 @@ public static class Reader {
         until(lambda: self.rows() == 62, 20)
         if "HARNESS_OUT" in os.environ and not any(text(c) == "Zavihki" for c in children(self.main())):
             self.skipTest("this version (0.1.0) has no tabs yet")
+        u.SetWindowPos(self.main(), None, 10, 10, 960, 600, 4)          # the screen of the test computer is only 1024 wide
+        time.sleep(0.5)
         r = w.RECT()
         u.GetWindowRect(self.part("HEADER"), ctypes.byref(r))
         line = r.bottom - r.top
@@ -518,6 +520,7 @@ public static class Reader {
         self.start()
         until(lambda: any("ne odgovarja" in text(c) for c in children(self.main())), 15)
         self.assertEqual((names(), word()), (before, "plosca"))
+        u.SetWindowPos(self.main(), None, 10, 10, 960, 600, 4)
         self.press(CTRL, ord("2"))
         self.assertEqual((word(), self.rows()), ("n26-0003", 0))
         self.server.start()
