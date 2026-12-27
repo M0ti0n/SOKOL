@@ -34,6 +34,7 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | The window uses .NET Framework 4.8 | it is a part of Windows 10 and 11: one file below 1 MB, nothing to install |
 | The window opens files with the person's own rights | so the service still needs no right to read them, and nobody can open more than before |
 | The window asks before it starts a program (`.exe`, `.cmd` ...) and when the server suddenly names another place for a folder | http is not encrypted; somebody in the network could pretend to be the server |
+| The window copies files, but does not delete, rename or move them | a search is not the place for a mistake on the server; Ctrl+Enter opens the folder in Explorer |
 | Requests with an `Origin` header are refused | so a page on the internet cannot ask through somebody's browser |
 | Windows itself (http.sys) holds the port | the service needs no more rights, and its process listens nowhere |
 | The name SOKOL (falcon: fast, and sees everything) | chosen by the owner before the first release, instead of the working name SRAKA |

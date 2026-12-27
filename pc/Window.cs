@@ -102,7 +102,7 @@ namespace Sokol.Pc
         readonly TextBox box = new TextBox { AccessibleName = "Išči" };
         readonly ComboBox kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Vrsta datoteke" };
         readonly Button settings = new Button { Text = "Nastavitve…", AutoSize = true };
-        readonly CalmList list = new CalmList { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, VirtualMode = true, HideSelection = false, BorderStyle = BorderStyle.None, MultiSelect = false, AccessibleName = "Najdeno" };
+        readonly CalmList list = new CalmList { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, VirtualMode = true, HideSelection = false, BorderStyle = BorderStyle.None, MultiSelect = true, AccessibleName = "Najdeno" };
         readonly Label note = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Visible = false };
         readonly StatusStrip bottom = new StatusStrip();
         readonly ToolStripStatusLabel left = new ToolStripStatusLabel { Spring = true, TextAlign = ContentAlignment.MiddleLeft }, right = new ToolStripStatusLabel();
@@ -174,10 +174,12 @@ namespace Sokol.Pc
             menu.Items.Add("Odpri", null, (s, e) => Open());
             menu.Items[0].Font = new Font(menu.Font, FontStyle.Bold);
             menu.Items.Add("Odpri mapo", null, (s, e) => OpenFolder());
+            menu.Items.Add("Kopiraj", null, (s, e) => CopyFiles());
             menu.Items.Add("Kopiraj pot", null, (s, e) => CopyPath());
             ((ToolStripMenuItem)menu.Items[0]).ShortcutKeyDisplayString = "Enter";
             ((ToolStripMenuItem)menu.Items[1]).ShortcutKeyDisplayString = "Ctrl+Enter";
             ((ToolStripMenuItem)menu.Items[2]).ShortcutKeyDisplayString = "Ctrl+C";
+            ((ToolStripMenuItem)menu.Items[3]).ShortcutKeyDisplayString = "Ctrl+Shift+C";
             var columns = new ToolStripMenuItem("Stolpci");
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(columns);
@@ -268,18 +270,15 @@ namespace Sokol.Pc
         {
             away = false;
             if (fromTop) old = typing.Enabled;
-            string chosen = Chosen() == null ? null : Chosen().Folder + "\\" + Chosen().Name;
+            var chosen = new HashSet<string>(AllChosen().ConvertAll(x => x.Folder + "\\" + x.Name));
             answer = a;
             CheckShares(a);
             list.BeginUpdate();
             list.SelectedIndices.Clear();
             list.VirtualListSize = a.Items.Count;
             if (fromTop && a.Items.Count > 0) list.EnsureVisible(0);
-            if (!fromTop && chosen != null)
-            {
-                int i = a.Items.FindIndex(x => x.Folder + "\\" + x.Name == chosen);
-                if (i >= 0) list.SelectedIndices.Add(i);
-            }
+            if (!fromTop && chosen.Count > 0)
+                for (int i = 0; i < a.Items.Count; i++) if (chosen.Contains(a.Items[i].Folder + "\\" + a.Items[i].Name)) list.SelectedIndices.Add(i);
             list.EndUpdate();
             list.Invalidate();
             note.Visible = a.Items.Count == 0;
@@ -402,6 +401,13 @@ namespace Sokol.Pc
 
         Found Chosen() { return list.SelectedIndices.Count > 0 && list.SelectedIndices[0] < answer.Items.Count ? answer.Items[list.SelectedIndices[0]] : null; }
 
+        List<Found> AllChosen()
+        {
+            var l = new List<Found>();
+            foreach (int i in list.SelectedIndices) if (i < answer.Items.Count) l.Add(answer.Items[i]);
+            return l;
+        }
+
         bool CanOpen(Found f)
         {
             if (f == null) return false;
@@ -412,8 +418,13 @@ namespace Sokol.Pc
 
         void Open()
         {
-            var f = Chosen();
-            if (!CanOpen(f)) return;
+            var all = AllChosen();
+            if (all.Count > 5 && MessageBox.Show(this, "Izbranih je " + N(all.Count) + ". Res odprem vse?", "SOKOL", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            foreach (var f in all) { if (!CanOpen(f)) return; OpenOne(f); }
+        }
+
+        void OpenOne(Found f)
+        {
             if (!f.IsFolder && Programs.Contains(Path.GetExtension(f.Name)) && MessageBox.Show(this, f.Name + "\n\nTo je program, ne dokument. Ga res zaženem?", "SOKOL", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             Start(new ProcessStartInfo(f.Full) { UseShellExecute = true, WorkingDirectory = f.IsFolder ? f.Full : f.Folder }, f);
         }
@@ -426,10 +437,42 @@ namespace Sokol.Pc
 
         void CopyPath()
         {
-            var f = Chosen();
-            if (f == null) return;
-            try { Clipboard.SetText(f.Full.Length > 0 ? f.Full : f.Folder + "\\" + f.Name); left.Text = "Pot je kopirana."; }
+            var all = AllChosen();
+            if (all.Count > 0) ToClipboard(new DataObject(DataFormats.UnicodeText, Paths(all)), all.Count == 1 ? "Pot je kopirana." : "Kopiranih poti: " + N(all.Count));
+        }
+
+        static string Paths(List<Found> l) { return string.Join("\r\n", l.ConvertAll(f => f.Full.Length > 0 ? f.Full : f.Folder + "\\" + f.Name)); }
+
+        /// <summary>
+        /// The files themselves, as in Explorer: they can be pasted into a folder or an e-mail. Where only text fits, their paths are pasted.
+        /// Nothing is read here; the program that pastes does the copying.
+        /// </summary>
+        void CopyFiles()
+        {
+            var all = AllChosen();
+            foreach (var f in all) if (!CanOpen(f)) return;
+            if (all.Count == 0) return;
+            var paths = new System.Collections.Specialized.StringCollection();
+            foreach (var f in all) paths.Add(f.Full);
+            var d = new DataObject();
+            d.SetFileDropList(paths);
+            d.SetText(Paths(all));
+            d.SetData("Preferred DropEffect", new MemoryStream(new byte[] { 1, 0, 0, 0 }));      // to copy, never to move
+            ToClipboard(d, all.Count == 1 ? "Kopirano: " + all[0].Name : "Kopiranih: " + N(all.Count));
+        }
+
+        void ToClipboard(DataObject d, string done)
+        {
+            try { Clipboard.SetDataObject(d, true, 5, 50); left.Text = done; }
             catch (ExternalException) { left.Text = "Odložišče je zasedeno. Poskusi še enkrat."; }
+        }
+
+        void ChooseAll()
+        {
+            list.BeginUpdate();
+            for (int i = 0; i < answer.Items.Count; i++) list.SelectedIndices.Add(i);
+            list.EndUpdate();
+            left.Text = "Izbranih: " + N(answer.Items.Count);
         }
 
         /// <summary>On a thread of its own: a computer that is switched off must not stop the window for half a minute.</summary>
@@ -499,9 +542,13 @@ namespace Sokol.Pc
         void ListKey(object sender, KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Enter) { if (e.Control) OpenFolder(); else Open(); }
-            else if (e.KeyCode == Keys.C && e.Control) CopyPath();
+            else if (e.KeyCode == Keys.C && e.Control && e.Shift) CopyPath();
+            else if ((e.KeyCode == Keys.C || e.KeyCode == Keys.Insert) && e.Control) CopyFiles();
+            else if (e.KeyCode == Keys.A && e.Control) ChooseAll();
+            else if (e.KeyCode == Keys.V && e.Control || e.KeyCode == Keys.Insert && e.Shift) { box.Focus(); box.SelectAll(); box.Paste(); }      // a number from a drawing: search for it
+            else if (e.KeyCode == Keys.X && e.Control || e.KeyCode == Keys.Delete || e.KeyCode == Keys.F2) left.Text = "SOKOL datotek ne premika, ne briše in ne preimenuje. To naredi v mapi: Ctrl+Enter.";
             else if (e.KeyCode == Keys.F5) Search(true);
-            else if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.F && e.Control || e.KeyCode == Keys.Up && list.SelectedIndices.Count > 0 && list.SelectedIndices[0] == 0) { box.Focus(); box.SelectAll(); }
+            else if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.F && e.Control || e.KeyCode == Keys.Up && !e.Shift && list.SelectedIndices.Count == 1 && list.SelectedIndices[0] == 0) { box.Focus(); box.SelectAll(); }
             else return;
             e.Handled = e.SuppressKeyPress = true;
         }

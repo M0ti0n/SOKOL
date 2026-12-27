@@ -5,7 +5,7 @@
     <TargetFramework>net48</TargetFramework>
     <AssemblyName>sokol-iskanje</AssemblyName>
     <RootNamespace>Sokol.Pc</RootNamespace>
-    <Version>0.2.1</Version>
+    <Version>0.2.2</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>SOKOL</Product>
     <AssemblyTitle>SOKOL, iskanje datotek</AssemblyTitle>

@@ -292,6 +292,79 @@ class Pc(unittest.TestCase):
         until(lambda: self.rows() == 62, 20)
         self.assertEqual(count(), 3)
 
+    def press(self, *keys):
+        """really pressed on the keyboard, together, for example Ctrl and C"""
+        for k in keys:
+            u.keybd_event(k, 0, 1 if k in (0x26, 0x28) else 0, 0)
+        for k in reversed(keys):
+            u.keybd_event(k, 0, 3 if k in (0x26, 0x28) else 2, 0)
+        time.sleep(0.4)
+
+    def clipboard(self, what):
+        return subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; " + what], capture_output=True, check=True,
+                              env={k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"}).stdout.decode("utf-8").strip().splitlines()
+
+    def test_copy_and_paste(self):
+        CTRL, SHIFT, DOWN = 0x11, 0x10, 0x28
+        os.makedirs(os.path.dirname(self.memory), exist_ok=True)
+        with open(self.memory, "w", encoding="utf-8") as f:
+            f.write("streznik=127.0.0.1\nrazvrsti=ime:gor\n")
+        self.start()
+        until(lambda: self.rows() == 62, 20)
+        self.type("n26-0003 !peskalni*")                              # without the order folder itself
+        until(lambda: self.rows() == 15, 5)
+        self.type("n26-0003 plosca")
+        until(lambda: self.rows() == 4, 5)
+        r = w.RECT()
+        u.GetWindowRect(self.part("HEADER"), ctypes.byref(r))
+        row = r.bottom + (r.bottom - r.top) // 2
+        chosen = lambda: u.SendMessageW(self.part("LISTVIEW"), 0x1032, 0, None)
+        drop = "[Windows.Forms.Clipboard]::GetFileDropList()"
+        plain = "[Windows.Forms.Clipboard]::GetText()"
+        names = ["1536-10-00 Plošča.dwg", "1539-10-03 Plošča.dwg", "1542-10-06 Plošča.dwg", "1545-10-09 Plošča.dwg"]
+        full = [f"{self.share}\\2026\\N26-0003 Peskalni stroj\\RISBE\\{n}" for n in names]
+        # one file
+        self.mouse(r.left + 100, row)
+        self.assertEqual(chosen(), 1)
+        self.press(CTRL, ord("C"))
+        self.assertEqual(self.clipboard(drop), full[:1])
+        self.assertEqual(self.clipboard(plain), full[:1])
+        # three files with Shift, and Windows itself pastes them into a folder
+        self.press(SHIFT, DOWN)
+        self.press(SHIFT, DOWN)
+        self.assertEqual(chosen(), 3)
+        self.press(CTRL, ord("C"))
+        self.assertEqual(self.clipboard(drop), full[:3])
+        to = os.path.join(self.top, "prilepljeno")
+        os.mkdir(to)
+        self.clipboard(f"(New-Object -ComObject Shell.Application).Namespace('{to}').Self.InvokeVerb('Paste'); for ($i = 0; $i -lt 40 -and (Get-ChildItem '{to}').Count -lt 3; $i++) {{ [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 250 }}")
+        self.assertEqual(sorted(os.listdir(to)), names[:3])
+        self.assertTrue(all(os.path.exists(x) for x in full), "copied, not moved")
+        # everything; only the paths
+        self.press(CTRL, ord("A"))
+        self.assertEqual(chosen(), 4)
+        self.press(CTRL, SHIFT, ord("C"))
+        self.assertEqual(self.clipboard(plain), full)
+        self.assertEqual(self.clipboard(drop), [])
+        # keys that would change files do nothing
+        self.press(CTRL, ord("X"))
+        self.press(0x2E)
+        self.press(0x71)
+        time.sleep(0.5)
+        self.assertTrue(all(os.path.exists(x) for x in full))
+        self.assertEqual(self.clipboard(plain), full)
+        # a copied number, pasted while the list is active, is searched for
+        self.clipboard("[Windows.Forms.Clipboard]::SetText('1539-10-03')")
+        self.press(CTRL, ord("V"))
+        until(lambda: text(self.part("EDIT")) == "1539-10-03" and self.rows() == 1, 5)
+        # the usual keys in the box: all, cut, paste
+        self.press(CTRL, ord("A"))
+        self.press(CTRL, ord("X"))
+        self.assertEqual((text(self.part("EDIT")), self.clipboard(plain)), ("", ["1539-10-03"]))
+        self.press(CTRL, ord("V"))
+        self.press(CTRL, ord("V"))
+        self.assertEqual(text(self.part("EDIT")), "1539-10-031539-10-03")
+
     def test_the_place_of_the_folder_changes(self):
         """If the server suddenly says that the files are somewhere else, nothing is opened there before the person says yes."""
         os.makedirs(os.path.dirname(self.memory), exist_ok=True)

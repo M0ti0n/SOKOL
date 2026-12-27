@@ -143,7 +143,7 @@ Na koncu piše **Nameščeno** in pod tem je stanje.
 Pokaže se na primer:
 
 ```
-SOKOL 0.2.1 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
+SOKOL 0.2.2 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
 Iskanje dela. Naslov za okno SOKOL: STREZNIK
 
 D:\Narocila  (kratko ime: narocila)
@@ -201,11 +201,16 @@ Okno si vse to zapomni. Stolpec *Ime* je vedno viden.
 |---|---|
 | odpri v običajnem programu | dvojni klik ali Enter |
 | odpri mapo, v kateri je | desni klik, *Odpri mapo*, ali Ctrl+Enter |
-| kopiraj pot | desni klik, *Kopiraj pot*, ali Ctrl+C |
+| kopiraj datoteko | Ctrl+C, nato Ctrl+V v mapi ali v e-pošti. Kjer gre samo besedilo, se prilepi pot |
+| kopiraj pot | desni klik, *Kopiraj pot*, ali Ctrl+Shift+C |
+| izberi več datotek | Ctrl+klik, Shift+klik ali Ctrl+A za vse prikazane |
+| išči kopirano številko | Ctrl+V, tudi če si na seznamu |
 | s tipkovnico iz polja na seznam | puščica dol ali Enter |
 | nazaj v polje | Esc |
 
-Datoteka se odpre z **tvojimi** pravicami. Če je v Raziskovalcu ne smeš odpreti, je tudi tukaj ne moreš.
+Datotek v oknu ne moreš izbrisati, preimenovati ali premakniti. To narediš v njihovi mapi (Ctrl+Enter).
+
+Datoteka se odpre s **tvojimi** pravicami. Če je v Raziskovalcu ne smeš odpreti, je tudi tukaj ne moreš.
 
 ## Kontrolni seznam za pravi strežnik
 
