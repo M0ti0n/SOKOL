@@ -13,7 +13,7 @@ static class Quick
 /// <summary>The running program: one thread for each folder, one for its sending, and the status file.</summary>
 static class App
 {
-    public const string Version = "0.1.0";
+    public const string Version = "0.2.0";
     static readonly CancellationTokenSource stop = new();
     static readonly List<Thread> threads = [];
     static readonly List<(Folder F, Sender? S)> parts = [];

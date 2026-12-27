@@ -1,5 +1,9 @@
 # Changes
 
+## 0.2.0 (not released yet)
+
+- The window has tabs: many searches can be open at the same time. Every tab has its own words, kind of files, order, list, chosen files and place in the list. Several tabs are there again after the next start.
+
 ## 0.1.0 (pre-release)
 
 The first version. While it was made, test builds were numbered up to 0.2.2; everything from them is in it.

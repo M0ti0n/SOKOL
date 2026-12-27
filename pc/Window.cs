@@ -9,6 +9,7 @@ using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace Sokol.Pc
@@ -116,7 +117,13 @@ namespace Sokol.Pc
         readonly float scale;
         Column sort;                                           // null: the best first
         bool down, away;
-        bool old, chooseWhenDone;                              // old: the list on the screen is not yet for the words in the box
+        bool old = true, chooseWhenDone;                       // old: the list on the screen is not yet for the words in the box
+
+        const int MostTabs = 50;
+        readonly TabRow row = new TabRow { Dock = DockStyle.Top };
+        readonly List<Tab> tabs = new List<Tab>(), closed = new List<Tab>();
+        Tab tab;                                               // the one in front; the fields above belong to it
+        bool loading;                                          // the box is filled by the window, not by a person
 
         static CultureInfo MakeCulture() { var c = (CultureInfo)CultureInfo.GetCultureInfo("sl-SI").Clone(); c.NumberFormat.NumberGroupSeparator = "."; return c; }
 
@@ -157,6 +164,7 @@ namespace Sokol.Pc
             string[] by = memory["razvrsti"].Split(':');
             sort = Array.Find(Columns, k => k.Code == by[0]);
             down = sort != null && by.Length > 1 && by[1] == "dol";
+            tabs.Add(tab = new Tab());                         // the tabs of the last time come when the window shows
             SetColumns(memory["stolpci"]);
             note.BackColor = list.BackColor;
             note.ForeColor = SystemColors.GrayText;
@@ -168,6 +176,7 @@ namespace Sokol.Pc
             middle.Controls.Add(list);
             Controls.Add(middle);
             Controls.Add(top);
+            Controls.Add(row);
             Controls.Add(bottom);
 
             var menu = new ContextMenuStrip();
@@ -195,18 +204,25 @@ namespace Sokol.Pc
             list.ColumnReordered += (s, e) => BeginInvoke((Action)(() => memory["stolpci"] = GetColumns()));     // afterwards: now the old places still hold
             list.KeyDown += ListKey;
             box.KeyDown += BoxKey;
-            box.TextChanged += (s, e) => { old = true; chooseWhenDone = false; typing.Stop(); typing.Start(); };
-            kind.SelectedIndexChanged += (s, e) => Search(true);
+            box.TextChanged += (s, e) => { if (loading) return; old = true; chooseWhenDone = false; typing.Stop(); typing.Start(); ShowTabs(); };
+            kind.SelectedIndexChanged += (s, e) => { if (loading) return; ShowTabs(); Search(true); };
+            row.Choose += i => ToTab(tabs[i]);
+            row.Shut += i => CloseTab(tabs[i]);
+            row.New += () => NewTab(new Tab { Sort = sort, Down = down }, tabs.Count);
+            row.Moved += (from, to) => { var t = tabs[from]; tabs.RemoveAt(from); tabs.Insert(to, t); ShowTabs(); };
+            row.Menu += TabMenu;
+            row.ShowAll += AllTabs;
             settings.Click += (s, e) => AskServer();
             typing.Tick += (s, e) => { typing.Stop(); Search(true); };
             watch.Tick += async (s, e) => await Watch();
             Shown += (s, e) =>
             {
                 Native.Hint(box, "Ime datoteke, številka risbe ali naročila");
+                RememberedTabs();
                 if (memory["streznik"].Length == 0) AskServer(); else Connect(memory["streznik"]);
                 box.Focus();
             };
-            FormClosing += (s, e) => memory["stolpci"] = GetColumns();
+            FormClosing += (s, e) => { memory["stolpci"] = GetColumns(); RememberTabs(); };
             FormClosed += (s, e) => { watch.Stop(); if (running != null) running.Cancel(); };
         }
 
@@ -228,6 +244,7 @@ namespace Sokol.Pc
         {
             if (server != null) server.Dispose();
             server = new Server(address);
+            foreach (var t in tabs) t.Answer = null;           // another server has other files
             Text = "SOKOL – " + address;
             Search(true);
             watch.Start();
@@ -271,22 +288,34 @@ namespace Sokol.Pc
             away = false;
             if (fromTop) old = typing.Enabled;
             var chosen = new HashSet<string>(AllChosen().ConvertAll(x => x.Folder + "\\" + x.Name));
-            answer = a;
             CheckShares(a);
+            Fill(a, fromTop ? null : chosen, fromTop ? 0 : -1);
+            left.Text = Summary(a) + (box.Text.Trim().Length == 0 ? "" : "  (" + ms + " ms)");
+            if (!old && chooseWhenDone) { chooseWhenDone = false; if (a.Items.Count > 0) ToList(); }
+        }
+
+        /// <summary>Puts an answer into the list. top: this row comes to the top, -1 leaves the place as it is.</summary>
+        void Fill(Answer a, HashSet<string> chosen, int top)
+        {
+            answer = a;
             list.BeginUpdate();
             list.SelectedIndices.Clear();
             list.VirtualListSize = a.Items.Count;
-            if (fromTop && a.Items.Count > 0) list.EnsureVisible(0);
-            if (!fromTop && chosen.Count > 0)
+            if (chosen != null && chosen.Count > 0)
                 for (int i = 0; i < a.Items.Count; i++) if (chosen.Contains(a.Items[i].Folder + "\\" + a.Items[i].Name)) list.SelectedIndices.Add(i);
+            if (top >= 0 && a.Items.Count > 0)
+            {
+                if (top > 0) list.EnsureVisible(a.Items.Count - 1);      // from below, so that the row stops at the top
+                list.EnsureVisible(Math.Min(top, a.Items.Count - 1));
+            }
             list.EndUpdate();
             list.Invalidate();
             note.Visible = a.Items.Count == 0;
             note.Text = a.Files == 0 ? (a.Listing ? "SOKOL še dela seznam. Počakaj malo." : "Seznam na strežniku je prazen.") : "Nič ni najdeno. Poskusi z manj besedami.";
-            left.Text = box.Text.Trim().Length == 0 ? "Zadnje spremenjeno" : "Najdenih: " + N(a.Count) + (a.Count > a.Items.Count ? ", prikazanih prvih " + N(a.Items.Count) : "") + "  (" + ms + " ms)";
-            if (!old && chooseWhenDone) { chooseWhenDone = false; if (a.Items.Count > 0) ToList(); }
             right.Text = (a.Listing ? "Seznam še nastaja: " : "Na seznamu: ") + N(a.Files) + " datotek";
         }
+
+        string Summary(Answer a) { return box.Text.Trim().Length == 0 ? "Zadnje spremenjeno" : "Najdenih: " + N(a.Count) + (a.Count > a.Items.Count ? ", prikazanih prvih " + N(a.Items.Count) : ""); }
 
         void Away(string why = null)
         {
@@ -317,6 +346,189 @@ namespace Sokol.Pc
             string x = f.IsFolder ? "\\" : "." + Path.GetExtension(f.Name).TrimStart('.').ToLowerInvariant();
             if (!icons.Images.ContainsKey(x)) { var b = Native.Icon(x == "." ? "" : x, f.IsFolder) ?? new Bitmap(16, 16); icons.Images.Add(x, b); }
             return icons.Images.IndexOfKey(x);
+        }
+
+        // ---- tabs -----------------------------------------------------------------------------------------------------
+
+        static string Title(Tab t)
+        {
+            string s = t.Words.Trim(), k = t.Kind == 0 ? "" : KindNames[t.Kind];
+            return s.Length == 0 ? (k.Length == 0 ? "Novo iskanje" : k) : k.Length == 0 ? s : s + " · " + k;
+        }
+
+        /// <summary>Writes what is on the screen now into the tab in front.</summary>
+        void Keep()
+        {
+            tab.Words = box.Text;
+            tab.Kind = kind.SelectedIndex;
+            tab.Sort = sort;
+            tab.Down = down;
+        }
+
+        void ShowTabs()
+        {
+            Keep();
+            row.Fill(tabs.ConvertAll(Title).ToArray(), tabs.IndexOf(tab));
+        }
+
+        /// <summary>Before another tab comes to the front: also the list, what is chosen in it, and how far down it is.</summary>
+        void PutAside()
+        {
+            Keep();
+            tab.Old = old || typing.Enabled;
+            tab.Answer = away || answer.Files == 0 ? null : answer;
+            tab.Chosen = new HashSet<string>(AllChosen().ConvertAll(x => x.Folder + "\\" + x.Name));
+            tab.Top = list.VirtualListSize > 0 && list.TopItem != null ? list.TopItem.Index : 0;
+            tab.InList = list.Focused;
+        }
+
+        void ToTab(Tab t)
+        {
+            if (t == tab) return;
+            if (tabs.Contains(tab)) PutAside();
+            BringUp(t);
+        }
+
+        /// <summary>First the list as it was, at once; then the server is asked whether it is still right.</summary>
+        void BringUp(Tab t)
+        {
+            typing.Stop();
+            if (running != null) running.Cancel();             // an answer for the other tab must not come into this one
+            chooseWhenDone = false;
+            tab = t;
+            loading = true;
+            box.Text = t.Words;
+            box.SelectionStart = box.TextLength;
+            kind.SelectedIndex = t.Kind;
+            loading = false;
+            sort = t.Sort;
+            down = t.Down;
+            if (sort != null && !("," + GetColumns()).Contains("," + sort.Code + ":")) { sort = null; down = false; }      // its column was hidden in the meantime
+            ShowArrow();
+            old = t.Old || t.Answer == null;
+            if (server != null && !away)
+            {
+                if (t.Answer != null) { Fill(t.Answer, t.Chosen, t.Top); left.Text = Summary(t.Answer); }
+                else { answer = new Answer(); list.SelectedIndices.Clear(); list.VirtualListSize = 0; note.Visible = false; left.Text = ""; }
+            }
+            if (t.InList && list.VirtualListSize > 0) list.Focus(); else box.Focus();
+            ShowTabs();
+            RememberTabs();
+            Search(false);
+        }
+
+        void NewTab(Tab t, int place)
+        {
+            if (tabs.Count >= MostTabs) { left.Text = "Odprtih je že " + MostTabs + " zavihkov. Najprej katerega zapri."; return; }
+            tabs.Insert(place, t);
+            ToTab(t);
+        }
+
+        /// <summary>The last tab stays; closing it only empties it.</summary>
+        void CloseTab(Tab t)
+        {
+            if (t == tab) PutAside();
+            if (t.Words.Trim().Length > 0 || t.Kind > 0)       // an empty one is not worth bringing back
+            {
+                closed.Add(new Tab { Words = t.Words, Kind = t.Kind, Sort = t.Sort, Down = t.Down });
+                if (closed.Count > 20) closed.RemoveAt(0);
+            }
+            int i = tabs.IndexOf(t);
+            tabs.Remove(t);
+            if (tabs.Count == 0) tabs.Add(new Tab { Sort = sort, Down = down });
+            if (t == tab) ToTab(tabs[Math.Min(i, tabs.Count - 1)]);
+            else { ShowTabs(); RememberTabs(); }
+        }
+
+        void Reopen()
+        {
+            if (closed.Count == 0 || tabs.Count >= MostTabs) return;
+            var t = closed[closed.Count - 1];
+            closed.Remove(t);
+            NewTab(t, tabs.Count);
+        }
+
+        void TabMenu(int i, Point at)
+        {
+            var t = i < 0 ? null : tabs[i];
+            var m = new ContextMenuStrip();
+            m.Items.Add(new ToolStripMenuItem("Nov zavihek", null, (s, e) => NewTab(new Tab { Sort = sort, Down = down }, tabs.Count)) { ShortcutKeyDisplayString = "Ctrl+T" });
+            if (t != null) m.Items.Add(new ToolStripMenuItem("Podvoji zavihek", null, (s, e) => { ShowTabs(); NewTab(new Tab { Words = t.Words, Kind = t.Kind, Sort = t.Sort, Down = t.Down }, tabs.IndexOf(t) + 1); }));
+            m.Items.Add(new ToolStripMenuItem("Znova odpri zaprti zavihek", null, (s, e) => Reopen()) { ShortcutKeyDisplayString = "Ctrl+Shift+T", Enabled = closed.Count > 0 });
+            if (t != null)
+            {
+                m.Items.Add(new ToolStripSeparator());
+                m.Items.Add(new ToolStripMenuItem("Zapri zavihek", null, (s, e) => CloseTab(t)) { ShortcutKeyDisplayString = "Ctrl+W", Enabled = tabs.Count > 1 });
+                m.Items.Add(new ToolStripMenuItem("Zapri druge zavihke", null, (s, e) => { ToTab(t); foreach (var x in tabs.ToArray()) if (x != t) CloseTab(x); }) { Enabled = tabs.Count > 1 });
+            }
+            ShowOnce(m, at);
+        }
+
+        void AllTabs(Point at)
+        {
+            ShowTabs();
+            var m = new ContextMenuStrip();
+            foreach (var x in tabs)
+            {
+                var t = x;
+                string s = Title(t);
+                m.Items.Add(new ToolStripMenuItem((s.Length > 60 ? s.Substring(0, 60) + "…" : s).Replace("&", "&&"), null, (o, e) => ToTab(t)) { Checked = t == tab });
+            }
+            ShowOnce(m, at);
+        }
+
+        void ShowOnce(ContextMenuStrip m, Point at)
+        {
+            m.Closed += (s, e) => BeginInvoke((Action)m.Dispose);        // afterwards: the click still has to arrive
+            m.Show(at);
+        }
+
+        /// <summary>Several tabs are there again after the next start. A single one begins empty, as somebody who only wants to search expects.</summary>
+        void RememberTabs()
+        {
+            Keep();
+            var l = new List<object>();
+            if (tabs.Count > 1) foreach (var t in tabs) l.Add(new[] { t.Words, KindCodes[t.Kind], t.Sort == null ? "" : t.Sort.Code + (t.Down ? ":dol" : ":gor") });
+            memory["zavihki"] = l.Count == 0 ? "" : new JavaScriptSerializer().Serialize(l);
+            memory["zavihek"] = l.Count == 0 ? "" : tabs.IndexOf(tab).ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Anything in the file that is not understood is left out.</summary>
+        void RememberedTabs()
+        {
+            object[] l = null;
+            try { l = memory["zavihki"].Length == 0 ? null : new JavaScriptSerializer().DeserializeObject(memory["zavihki"]) as object[]; }
+            catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+            var found = new List<Tab>();
+            foreach (var o in l ?? new object[0])
+            {
+                var x = o as object[];
+                if (x == null || x.Length != 3 || !Array.TrueForAll(x, y => y is string) || found.Count == MostTabs) continue;
+                string[] by = ((string)x[2]).Split(':');
+                found.Add(new Tab { Words = (string)x[0], Kind = Math.Max(0, Array.IndexOf(KindCodes, (string)x[1])), Sort = Array.Find(Columns, k => k.Code == by[0]), Down = by.Length > 1 && by[1] == "dol" });
+            }
+            if (found.Count < 2) { ShowTabs(); return; }
+            int n;
+            tabs.Clear();
+            tabs.AddRange(found);
+            BringUp(tabs[int.TryParse(memory["zavihek"], out n) && n >= 0 && n < tabs.Count ? n : 0]);
+        }
+
+        /// <summary>The keys that browsers have for tabs. They work wherever the keyboard is in the window.</summary>
+        protected override bool ProcessCmdKey(ref Message m, Keys k)
+        {
+            bool held = (m.LParam.ToInt64() & 0x40000000) != 0;          // a key that is kept down opens or closes only one
+            int i = tabs.IndexOf(tab), n = tabs.Count;
+            if (k == (Keys.Control | Keys.T)) { if (!held) NewTab(new Tab { Sort = sort, Down = down }, n); }
+            else if (k == (Keys.Control | Keys.W) || k == (Keys.Control | Keys.F4)) { if (!held) CloseTab(tab); }
+            else if (k == (Keys.Control | Keys.Shift | Keys.T)) { if (!held) Reopen(); }
+            else if (k == (Keys.Control | Keys.Tab) || k == (Keys.Control | Keys.PageDown)) ToTab(tabs[(i + 1) % n]);
+            else if (k == (Keys.Control | Keys.Shift | Keys.Tab) || k == (Keys.Control | Keys.PageUp)) ToTab(tabs[(i + n - 1) % n]);
+            else if (k >= (Keys.Control | Keys.D1) && k <= (Keys.Control | Keys.D8)) { int x = k - (Keys.Control | Keys.D1); if (x < n) ToTab(tabs[x]); }
+            else if (k == (Keys.Control | Keys.D9)) ToTab(tabs[n - 1]);                                                  // the last one, as in browsers
+            else return base.ProcessCmdKey(ref m, k);
+            return true;
         }
 
         // ---- columns --------------------------------------------------------------------------------------------------

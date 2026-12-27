@@ -32,6 +32,9 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | No sign-in for the search | as with "Everything" now, everybody in the network can see the names. The setup says so before it asks for folders. Folders that not everybody may see must not be chosen. |
 | The window is a program, not a web page | a web page may not open a file from the network in AutoCAD |
 | The window uses .NET Framework 4.8 | it is a part of Windows 10 and 11: one file below 1 MB, nothing to install |
+| **Decided by the owner:** the window has tabs, each with its own search | with the keys of a browser. Only the tab in front asks the server, so many tabs cost the server nothing; a tab is refreshed when it comes to the front. The columns are the same in all tabs, the order is not. |
+| Several tabs come back after the next start, a single one begins empty | who has many searches open wants them back; who only searches once expects an empty box |
+| At most 50 tabs | a mistake at the keyboard should not open thousands |
 | The window opens files with the person's own rights | so the service still needs no right to read them, and nobody can open more than before |
 | The window asks before it starts a program (`.exe`, `.cmd` ...) and when the server suddenly names another place for a folder | http is not encrypted; somebody in the network could pretend to be the server |
 | The window copies files, but does not delete, rename or move them | a search is not the place for a mistake on the server; Ctrl+Enter opens the folder in Explorer |
@@ -69,7 +72,7 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | 13 | after every single test of `test_list.py`, and in `test_service.py` |
 | 14 | `measure.py` |
 | search, MCP | `test_search.py` |
-| the window | `test_pc.py`: typing, opening over a share, server away, a program is asked about |
+| the window | `test_pc.py`: typing, opening over a share, server away, a program is asked about, tabs |
 
 **Not tested, because a GitHub runner cannot do it: a restart of the whole server.** The start type, the account and the start without SOVA and without the folder are tested; the restart itself is in the
 checklist in `NAVODILA.md`. Also not tested: Windows Server 2016 and 2019, Server Core, a server in a domain, the window on Windows 10 and 11 (only on Windows Server with a desktop), several screens with different scaling, a real AI at `/mcp`, a real volume with deduplication (only a file with such a tag), and a real SOVA.

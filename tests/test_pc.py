@@ -363,6 +363,163 @@ class Pc(unittest.TestCase):
         self.press(CTRL, ord("V"))
         self.assertEqual(text(self.part("EDIT")), "1539-10-031539-10-03")
 
+    def row_of_tabs(self):
+        """[(name, box on the screen, in front?)] as a screen reader sees it, and the places of the buttons + and ⌄"""
+        script = """param($h) [Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+$row = [Windows.Automation.AutomationElement]::FromHandle([IntPtr][long]$h)
+foreach ($e in $row.FindAll('Children', [Windows.Automation.Condition]::TrueCondition)) { $c = $e.Current; $b = $c.BoundingRectangle; $on = 0; $p = $null
+  if ($e.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$p)) { $on = [int]$p.Current.IsSelected }
+  if ($b.IsEmpty -or $c.IsOffscreen) { $x = '0;0;0;0' } else { $x = "$([int]$b.Left);$([int]$b.Top);$([int]$b.Right);$([int]$b.Bottom)" }
+  "$($c.ControlType.ProgrammaticName)|$x|$on|$($c.Name)" }"""
+        f = os.path.join(self.top, "zavihki.ps1")
+        with open(f, "w", encoding="utf-8-sig") as o:
+            o.write(script)
+        h = next(c for c in children(self.main()) if text(c) == "Zavihki")
+        out = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", f, str(h)], capture_output=True, env={k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"})
+        tabs, buttons = [], {}
+        for l in out.stdout.decode("utf-8").splitlines():
+            what, box, on, name = l.split("|", 3)
+            box = tuple(int(x) for x in box.split(";"))
+            if what.endswith("TabItem"):
+                tabs.append((name, box, on == "1"))
+            else:
+                buttons[name] = box
+        self.assertTrue(tabs, out.stdout.decode("utf-8") + out.stderr.decode("utf-8", "replace"))
+        return tabs, buttons
+
+    def test_tabs(self):
+        CTRL, SHIFT, TAB, DOWN = 0x11, 0x10, 0x09, 0x28
+        os.makedirs(os.path.dirname(self.memory), exist_ok=True)
+        with open(self.memory, "w", encoding="utf-8") as f:
+            f.write("streznik=127.0.0.1\nrazvrsti=ime:gor\n")
+        self.start()
+        until(lambda: self.rows() == 62, 20)
+        if "HARNESS_OUT" in os.environ and not any(text(c) == "Zavihki" for c in children(self.main())):
+            self.skipTest("this version (0.1.0) has no tabs yet")
+        r = w.RECT()
+        u.GetWindowRect(self.part("HEADER"), ctypes.byref(r))
+        line = r.bottom - r.top
+        word = lambda: text(self.part("EDIT"))
+        names = lambda: [x[0] for x in self.row_of_tabs()[0]]
+        place = lambda i: ((lambda b: (b[0] + 30, (b[1] + b[3]) // 2))(self.row_of_tabs()[0][i][1]))
+        cross = lambda i: ((lambda b: (b[2] - (b[3] - b[1]) // 2, (b[1] + b[3]) // 2))(self.row_of_tabs()[0][i][1]))
+        middle = lambda b: ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
+        self.assertEqual(self.row_of_tabs()[0][0][0::2], ("Novo iskanje", True))
+        # the first search, with the fifth file chosen
+        self.type("n26-0003")
+        until(lambda: self.rows() == 16, 5)
+        self.mouse(r.left + 100, r.bottom + line * 4)
+        chosen = self.first()
+        self.assertGreater(chosen, 0)
+        # the second tab: empty, and the keyboard is in the box
+        self.press(CTRL, ord("T"))
+        until(lambda: word() == "" and self.rows() == 62, 5)
+        for k in "PLOSCA":
+            self.press(ord(k))
+        until(lambda: self.rows() == 20, 5)
+        self.mouse(r.left + 100, (r.top + r.bottom) // 2)               # another order, only here
+        until(lambda: self.remembered()[1] == "ime:dol", 5)
+        time.sleep(0.5)
+        self.assertEqual(names(), ["n26-0003", "plosca"])
+        picture(self.main(), "zavihki")
+        # back: everything as it was, and the keyboard is in the list
+        self.press(CTRL, TAB)
+        self.assertEqual((word(), self.rows(), self.first()), ("n26-0003", 16, chosen))
+        self.press(DOWN)
+        self.assertEqual(self.first(), chosen + 1)
+        self.press(CTRL, SHIFT, TAB)
+        self.assertEqual((word(), self.rows()), ("plosca", 20))
+        # typed and changed to the other tab at once, before the answer: it does not come into the wrong tab
+        for _ in range(5):
+            self.type("nosilec 1501")
+            self.press(CTRL, TAB)
+            self.assertEqual((word(), self.rows()), ("n26-0003", 16))
+            self.press(CTRL, TAB)
+            until(lambda: word() == "nosilec 1501" and self.rows() == 1, 5)
+            self.type("plosca")
+            until(lambda: self.rows() == 20, 5)
+        # with the mouse: a new one, change, move, close
+        self.mouse(*middle(self.row_of_tabs()[1]["Nov zavihek"]))
+        until(lambda: word() == "" and self.rows() == 62, 5)
+        self.type("a & b")
+        self.assertEqual(names(), ["n26-0003", "plosca", "a & b"])
+        self.mouse(*place(0))
+        until(lambda: word() == "n26-0003", 5)
+        x, y = place(0)
+        self.mouse(x, y, to=place(2)[0] + 30)
+        self.assertEqual(names(), ["plosca", "a & b", "n26-0003"])
+        self.assertEqual((word(), self.row_of_tabs()[0][2][2]), ("n26-0003", True))
+        self.mouse(*cross(1))
+        self.assertEqual(names(), ["plosca", "n26-0003"])
+        self.assertEqual(word(), "n26-0003")
+        # closed and brought back with the keys
+        self.press(CTRL, ord("W"))
+        self.assertEqual((names(), word()), (["plosca"], "plosca"))
+        self.press(CTRL, SHIFT, ord("T"))
+        until(lambda: word() == "n26-0003" and self.rows() == 16, 5)
+        self.press(CTRL, SHIFT, ord("T"))
+        until(lambda: word() == "a & b", 5)
+        self.press(CTRL, ord("1"))
+        self.assertEqual(word(), "plosca")
+        self.press(CTRL, ord("9"))
+        self.assertEqual(word(), "a & b")
+        # many
+        for i in range(17):
+            self.press(CTRL, ord("T"))
+            self.type(f"N26-{i:04d} Peskalni stroj, zelo dolgo iskanje")
+        time.sleep(1)
+        tabs, buttons = self.row_of_tabs()
+        self.assertEqual(len(tabs), 20)
+        picture(self.main(), "zavihki-veliko")
+        here = [x for x in tabs if x[1][2]]
+        print(f"    of 20 tabs {len(here)} have a place")
+        self.assertTrue(4 < len(here) < 20 and tabs[-1][2] and tabs[-1][1][2], "the one in front can be seen")
+        u.GetWindowRect(self.main(), ctypes.byref(r))
+        for _, b, _ in here + [("", b, 0) for b in buttons.values()]:
+            self.assertTrue(r.left <= b[0] < b[2] <= r.right, (b, r.left, r.right))
+        for a, b in zip(here, here[1:]):
+            self.assertLessEqual(a[1][2], b[1][0] + 1)
+        self.mouse(*middle(buttons["Vsi zavihki"]))
+        menu = next(h for h in windows(self.p.pid) if h != self.main() and "Window" in kind(h))
+        picture(menu, "zavihki-vsi")
+        self.press(DOWN)
+        self.press(0x0D)
+        until(lambda: word() == "plosca" and self.rows() == 20, 5, "the first one from the menu")
+        # all are there after a new start; the server is away meanwhile and comes back
+        before = names()
+        u.PostMessageW(self.main(), 0x10, 0, 0)
+        self.p.wait(10)
+        self.server.stop()
+        self.start()
+        until(lambda: any("ne odgovarja" in text(c) for c in children(self.main())), 15)
+        self.assertEqual((names(), word()), (before, "plosca"))
+        self.press(CTRL, ord("2"))
+        self.assertEqual((word(), self.rows()), ("n26-0003", 0))
+        self.server.start()
+        until(lambda: self.rows() == 16, 20)
+        # close all others, then the last one: it stays and is empty
+        self.mouse(*place(0), "right")
+        picture(next(h for h in windows(self.p.pid) if h != self.main() and "Window" in kind(h)), "zavihki-meni")
+        self.press(0x26)                                                # the last line of the menu
+        self.press(0x0D)
+        until(lambda: names() == ["plosca"] and self.rows() == 20, 10)
+        self.press(CTRL, ord("W"))
+        until(lambda: names() == ["Novo iskanje"] and self.rows() == 62, 5)
+        self.type("n26-0003")
+        until(lambda: self.rows() == 16, 5)
+        u.PostMessageW(self.main(), 0x10, 0, 0)
+        self.p.wait(10)
+        # one alone begins empty; nonsense in the file does no harm
+        for nonsense, want in (("", ["Novo iskanje"]), ("zavihki=[[[[\nzavihek=x\n", ["Novo iskanje"]), ('zavihki=[["a","xyz","abc:dol"],7,["b"],["c",1,2],["plosca","pdf","velikost:dol"]]\nzavihek=99\n', ["a", "plosca · PDF"])):
+            with open(self.memory, "a", encoding="utf-8") as f:
+                f.write(nonsense)
+            self.start()
+            until(lambda: self.rows() > 0, 20)
+            self.assertEqual(names(), want)
+            self.assertIsNone(self.dialog())
+            u.PostMessageW(self.main(), 0x10, 0, 0)
+            self.p.wait(10)
+
     def test_the_place_of_the_folder_changes(self):
         """If the server suddenly says that the files are somewhere else, nothing is opened there before the person says yes."""
         os.makedirs(os.path.dirname(self.memory), exist_ok=True)

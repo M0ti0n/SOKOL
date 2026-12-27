@@ -144,7 +144,7 @@ Na koncu piše **Nameščeno** in pod tem je stanje.
 Pokaže se na primer:
 
 ```
-SOKOL 0.1.0 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
+SOKOL 0.2.0 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
 Iskanje dela. Naslov za okno SOKOL: STREZNIK
 
 D:\Narocila  (kratko ime: narocila)
@@ -182,6 +182,22 @@ Samo tipkaj. Brez besed pokaže datoteke, ki so bile zadnje spremenjene.
 | `*.xlsx` | vse z imenom, ki se tako konča |
 
 Z izbirnikom desno omejiš iskanje na mape, DWG, STEP, PDF in drugo. 
+
+### Zavihki
+
+Vsako iskanje ima lahko svoj zavihek, kot v brskalniku. Zavihek si zapomni besede, vrsto datotek, vrstni red in kaj je izbrano.
+
+| Kaj | Kako |
+|---|---|
+| nov zavihek | klikni **+** ali pritisni Ctrl+T |
+| pojdi na drug zavihek | klikni nanj ali pritisni Ctrl+Tab (nazaj Ctrl+Shift+Tab). Ctrl+1 do Ctrl+8 odpre zavihek s to številko, Ctrl+9 zadnjega |
+| zapri zavihek | klikni **×** na zavihku, klikni ga s srednjo tipko miške ali pritisni Ctrl+W |
+| znova odpri zaprti zavihek | Ctrl+Shift+T |
+| podvoji zavihek ali zapri vse druge | desni klik na zavihek |
+| premakni zavihek | primi ga z miško in ga povleci levo ali desno |
+| ni prostora za vse zavihke | klikni puščico **⌄** desno od **+**: pokaže vse |
+
+Če je odprtih več zavihkov, so po naslednjem zagonu okna spet tam. Če je odprt samo eden, se okno začne s praznim iskanjem.
 
 ### Stolpci
 
