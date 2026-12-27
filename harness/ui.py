@@ -167,8 +167,14 @@ class Window(Driver):
 
     def close_all(self):
         subprocess.run(["taskkill", "/F", "/IM", "sokol-iskanje.exe"], capture_output=True)
+        self.no_questions()
+
+    def no_questions(self):
+        """closes "Select an app to open this file": Windows asks it for a drawing when no program for drawings is installed, and then it lies over everything"""
+        subprocess.run(["taskkill", "/F", "/IM", "OpenWith.exe"], capture_output=True)
 
     def open(self, rows=62):
+        self.no_questions()
         self.start()
         until(lambda: self.rows() == rows, 30, "the window with all files")
         return self.main()

@@ -203,6 +203,7 @@ class Novice(Window):
         self.tap(ENTER, 3)
         until(lambda: "ne odgovarja" in self.screen_text(), 25)
         self.assertEqual(self.opened(), [])
+        self.no_questions()
         self.server.start()
         until(lambda: self.rows() == 16, 30, "goes on by itself with the words that are in the box")
 

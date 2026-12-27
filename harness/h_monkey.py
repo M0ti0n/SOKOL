@@ -75,6 +75,7 @@ class Monkey(Window):
                 time.sleep(0.3)
                 u.ShowWindow(m, 9)
             if steps % 40 == 0:
+                self.no_questions()
                 self.assertTrue(alive(m, 5000) or self.dialog(), f"the window does not answer. The last steps: {last}")
                 self.tap(0x1B, 3)
                 time.sleep(0.4)
