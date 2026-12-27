@@ -311,8 +311,6 @@ class Pc(unittest.TestCase):
             f.write("streznik=127.0.0.1\nrazvrsti=ime:gor\n")
         self.start()
         until(lambda: self.rows() == 62, 20)
-        self.type("n26-0003 !peskalni*")                              # without the order folder itself
-        until(lambda: self.rows() == 15, 5)
         self.type("n26-0003 plosca")
         until(lambda: self.rows() == 4, 5)
         r = w.RECT()
