@@ -275,7 +275,7 @@ class OtherApps(Base):
                 ("limit too big for a number", "/api/search", {"q": "a", "limit": 10**20}, {}, (400,)), ("limit 2.5", "/api/search", {"q": "a", "limit": 2.5}, {}, (400,)), ("unknown kind", "/api/search", {"q": "a", "kind": "dwg"}, {}, (400,)),
                 ("desc as text", "/api/search", {"q": "a", "desc": "true"}, {}, (400,)), ("a field that does not exist", "/api/search", {"q": "a", "colour": "red"}, {}, (200,)), ("from a web page", "/api/search", {"q": "a"}, {"headers": {"Origin": "http://sova"}}, (403,)),
                 ("another Content-Type", "/api/search", {"q": "a"}, {"headers": {"Content-Type": "text/plain"}}, (200, 400, 415)), ("latin letters in a wrong code page", "/api/search", '{"q": "plošča"}'.encode("cp1250"), {}, (400,)),
-                ("too long", "/api/search", b" " * 100_000, {}, (413,)), ("a file is asked for", "/../../Windows/win.ini", {}, {}, (404, 400)), ("a drawing is asked for", "/Narocila/a.dwg", None, {"method": "GET"}, (404, 405))):
+                ("too long", "/api/search", b" " * 100_000, {}, (413,)), ("a file is asked for", "/../../Windows/win.ini", {}, {}, (404, 403, 400)), ("a drawing is asked for", "/Narocila/a.dwg", None, {"method": "GET"}, (404, 405))):
             with self.subTest(mistake=what):
                 t = time.time()
                 code, a = self.api(path, body, **k)

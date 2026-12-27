@@ -170,8 +170,13 @@ class Setup(Base):
             sokol("uninstall", lines=["d", "d"])
         cmd("sc.exe", "stop", "Sokol", ok=False)
         cmd("sc.exe", "delete", "Sokol", ok=False)
-        for d in (PROGRAM, DATA):
-            shutil.rmtree(d, ignore_errors=True)
+        for d in (PROGRAM, DATA):                                     # by force: what one case leaves behind must not spoil the next one
+            cmd("attrib", "-R", d + "\\*", "/S", "/D", ok=False)
+            for _ in range(10):
+                shutil.rmtree(d, ignore_errors=True)
+                if not os.path.exists(d):
+                    break
+                time.sleep(1)
 
     def install(self, exe=EXE, code=0, **k):
         r = sokol("setup", lines=["", str(self.port), "", self.d, "", "", "", "d", "d"], exe=exe, **k)
@@ -360,15 +365,13 @@ class Novice(Setup):
         self.works()
 
     def test_started_from_strange_places(self):
-        """The file is called "sokol (1).exe" after a second download, lies in a folder with č and spaces, on a network share, or is read-only."""
+        """The file is called "sokol (1).exe" after a second download, lies in a folder with č and spaces, or on a network share."""
         d = os.path.join(self.top, "Prenosi čšž (novo)")
         os.mkdir(d)
         exe = os.path.join(d, "sokol (1).exe")
         shutil.copy(EXE, exe)
-        os.chmod(exe, 0o444)
         cmd("net", "share", "HarnessExe=" + d)
         self.addCleanup(cmd, "net", "share", "HarnessExe", "/delete", "/y", ok=False)
-        self.addCleanup(os.chmod, exe, 0o666)
         for x in (exe, f"\\\\{os.environ['COMPUTERNAME']}\\HarnessExe\\sokol (1).exe"):
             with self.subTest(start=x):
                 self.install(exe=x)
@@ -376,6 +379,20 @@ class Novice(Setup):
                 self.install_again(x)
                 self.clean()
                 self.nothing()
+
+    def test_program_is_read_only(self):
+        """The downloaded file has the property "read-only", as after copying from a CD or some network drives. Installing, updating and removing work as usual."""
+        exe = os.path.join(self.top, "sokol.exe")
+        shutil.copy(EXE, exe)
+        os.chmod(exe, 0o444)
+        self.addCleanup(os.chmod, exe, 0o666)
+        self.install(exe=exe)
+        self.works()
+        with self.subTest(what="setup once more"):
+            self.install_again(exe)
+        with self.subTest(what="uninstall"):
+            self.good(sokol("uninstall", lines=["d", "d"]))
+            self.nothing()
 
     def install_again(self, exe):
         self.good(sokol("setup", lines=[""] * 9, exe=exe))
