@@ -56,7 +56,12 @@ namespace Sokol.Pc
         public static void Name(Control c, string name)
         {
             if (Show == -1) return;
-            try { ((INames)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("B5F8350B-0548-48B1-A6EE-88BD00B4A5E7")))).SetHwndPropStr(c.Handle, 0xFFFFFFFC, 0, new Guid("608D3DF8-8128-4AA7-A428-F55E49267291"), name); }
+            try
+            {
+                var names = (INames)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("B5F8350B-0548-48B1-A6EE-88BD00B4A5E7")));
+                foreach (string what in new[] { "608D3DF8-8128-4AA7-A428-F55E49267291", "C3A6921B-4A99-44F1-BCA6-61187052C431" })      // for older and for newer screen readers
+                    names.SetHwndPropStr(c.Handle, 0xFFFFFFFC, 0, new Guid(what), name);
+            }
             catch (COMException) { }                           // only a help; the window works without it
             catch (InvalidCastException) { }
         }
