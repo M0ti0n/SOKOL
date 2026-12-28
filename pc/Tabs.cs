@@ -103,7 +103,8 @@ namespace Sokol.Pc
         static int Grip { get { return Ui.Px(5); } }
         static int Top_ { get { return Ui.Px(9); } }           // above the tabs
         static int Small { get { return Ui.Px(36); } }         // the place for + and the arrow
-        static int Least1 { get { return Ui.Px(116); } }       // an order number still has room
+        static int Least1 { get { return Ui.Px(116); } }       // an order number still has room, then without the picture
+        static int Usual { get { return Ui.Px(136); } }
         bool Named { get { return Width >= Ui.Px(760); } }
         Rectangle FalconPlace { get { return new Rectangle(Ui.Px(6), Ui.Px(4), Ui.Px(8 + 36 + 6 + 14 + 8) + (Named ? Ui.Px(5) + Ui.Wide(Program, Face.Title, 20) + Ui.Px(8) : 0), Height - Ui.Px(8)); } }
         int Begin { get { return FalconPlace.Right + Ui.Px(8); } }
@@ -125,7 +126,7 @@ namespace Sokol.Pc
             if (active >= first + shown) first = active - shown + 1;
             var w = new int[shown];
             int sum = 0;
-            for (int i = 0; i < shown; i++) sum += w[i] = Math.Max(least, Math.Min(Ui.Px(230), Ui.Wide(Short(titles[first + i]), Face.Title, 15.5) + Ui.Px(HasX ? 74 : 52)));
+            for (int i = 0; i < shown; i++) sum += w[i] = Math.Max(Usual, Math.Min(Ui.Px(230), Ui.Wide(Short(titles[first + i]), Face.Title, 15.5) + Ui.Px(HasX ? 74 : 52)));
             for (int most = Ui.Px(230); sum > room && most > least;)
             {
                 most = Math.Max(least, most - Math.Max(1, Ui.Px(2)));
@@ -146,7 +147,7 @@ namespace Sokol.Pc
         Rectangle AllPlace { get { return new Rectangle(PlusPlace.Right, Top_, Small, Height - Top_); } }
         Rectangle XPlace(int i) { var r = Place(i); int s = Ui.Px(24); return new Rectangle(r.Right - s - Ui.Px(9), r.Top + (r.Height - s) / 2 + Ui.Px(1), s, s); }
         bool HasX { get { return titles.Length > 1; } }        // the only tab cannot be closed
-        Rectangle WordsPlace(int i) { var r = Place(i); return Rectangle.FromLTRB(r.Left + Ui.Px(33), r.Top + Ui.Px(2), HasX ? XPlace(i).Left - Ui.Px(2) : r.Right - Ui.Px(12), r.Bottom); }
+        Rectangle WordsPlace(int i) { var r = Place(i); return Rectangle.FromLTRB(r.Left + Ui.Px(r.Width < Usual ? 12 : 33), r.Top + Ui.Px(2), HasX ? XPlace(i).Left - Ui.Px(2) : r.Right - Ui.Px(12), r.Bottom); }
 
         int At(Point p, out bool x)
         {
@@ -192,7 +193,7 @@ namespace Sokol.Pc
                     var ink = on ? Look.InkOnPlate : Look.Ink;
                     int s = Ui.Px(16);
                     var w = WordsPlace(i);
-                    Ui.Picture(g, "search", new Rectangle(r.Left + Ui.Px(11), w.Top + (w.Height - s) / 2, s, s), on ? Look.Strong : Look.Ink, 2.4);
+                    if (Place(i).Width >= Usual) Ui.Picture(g, "search", new Rectangle(r.Left + Ui.Px(11), w.Top + (w.Height - s) / 2, s, s), on ? Look.Strong : Look.Ink, 2.4);
                     Ui.Write(g, Short(titles[i]), Face.Title, 15.5, w, ink, Ui.Line);
                     if (HasX)
                     {

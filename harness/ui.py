@@ -18,6 +18,10 @@ u.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
 u.GetClientRect.argtypes = [w.HWND, ctypes.POINTER(w.RECT)]
 u.ClientToScreen.argtypes = [w.HWND, ctypes.POINTER(w.POINT)]
 DPI = g.GetDeviceCaps(u.GetDC(None), 88)
+for _f in ("Barlow-Regular", "Barlow-Medium", "Barlow-SemiBold", "BarlowSemiCondensed-SemiBold"):      # the letters that the window has in itself, only for this process
+    g.AddFontResourceExW(os.path.join(HERE, "..", "pc", "fonts", _f + ".ttf"), 0x10, None)
+USUAL, STRONG, TITLE = "Barlow", "Barlow SemiBold", "Barlow Semi Condensed SemiBold"
+NO_WORDS = ("Pobriši iskanje", "Zapri")             # buttons with only a cross
 LETTERS = 1.0                                      # how much bigger than usual Windows writes its texts now (class BigLetters in h_ui.py)
 
 
@@ -67,10 +71,10 @@ def tree(h):
         raise RuntimeError("no answer from UI Automation: " + r.stderr.decode("utf-8", "replace")[:500])
 
 
-def measure(text, points=9, width=None):
-    """(width, height) that this text needs in the font of the window"""
+def measure(text, size=15, face=STRONG, width=None):
+    """(width, height) that this text needs in the window. size: in pixels on a screen without scaling, as in pc/Ui.cs"""
     dc = u.GetDC(None)
-    f = g.CreateFontW(-round(points * LETTERS * DPI / 72), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI")
+    f = g.CreateFontW(-round(size * LETTERS * DPI / 96), 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, face)
     old = g.SelectObject(dc, f)
     r = w.RECT(0, 0, width or 0, 0)
     u.DrawTextW(dc, text, -1, ctypes.byref(r), 0x400 | 0x800 | (0x10 if width else 0x20))       # only measure, "&" is a letter
@@ -96,52 +100,57 @@ def overlap(a, b):
     return (x, y) if x > 1 and y > 1 else None
 
 
+def bottom_line(h):
+    """the box of the line at the bottom of the main window; None in another window"""
+    if not any(t.text(c) == "Zavihki" for c in t.children(h)):
+        return None
+    x, y, r, b = client(h)
+    return x, b - int(32 * LETTERS * DPI / 96), r, b
+
+
 def layout(h, headers=True):
     """All mistakes in the layout of a window, in words. An empty list is good.
 
     Looked at: is every control inside the window, do two controls lie over each other, is a text longer or higher than its button or label."""
     e, bad, area = tree(h), [], client(h)
-    skip = set()
+    skip, own = set(), not t.text(h).startswith("Harness ")          # the windows of h_self.py have the ordinary letters of Windows
     for x in e:                                     # parts of Windows itself: title bar, scroll bars, the arrow of the list of kinds, rows
         if x["parent"] in skip or x["type"] in ("TitleBar", "ScrollBar", "Thumb") or x["parent"] >= 0 and e[x["parent"]]["type"] in ("ComboBox", "DataItem", "ListItem", "Edit"):
             skip.add(x["i"])
     seen = [x for x in e if x["i"] not in skip and x["box"] and x["i"] and not x["off"] and x["box"][2] > x["box"][0]]
     say = lambda x: f"{x['type']} »{x['name'][:60]}« {x['box']}"
-    status = {x["i"] for x in e if x["type"] == "StatusBar"}
+    low = bottom_line(h)
+    above = lambda x: {x["parent"]} | (above(e[x["parent"]]) if x["parent"] >= 0 else set())
     if not any(x["type"] in ("Button", "Edit", "Text") for x in seen):
         raise RuntimeError("no button, field or text is seen in the window, so nothing can be checked: " + str([(x["type"], x["name"][:30]) for x in e[:12]]))
-    middle = 11 / LETTERS if t.text(h).startswith("SOKOL") and "nastavitve" not in t.text(h) else 9      # the message in the middle has its own size
-    single = [x for x in seen if x["type"] in ("Edit", "ComboBox", "Button", "Text", "CheckBox")]
+    single = [x for x in seen if x["type"] in ("Edit", "ComboBox", "Button", "RadioButton", "Text", "CheckBox")]
     for x in single:
         if not inside(x["box"], area):
             bad.append(f"outside the window {area}: {say(x)}")
     for i, a in enumerate(single):
         for b in single[i + 1:]:
             o = overlap(a["box"], b["box"])
-            if o:
+            if o and a["i"] not in above(b) and b["i"] not in above(a):
                 bad.append(f"lie over each other by {o[0]} x {o[1]} pixels: {say(a)} and {say(b)}")
     for x in seen:
         wide, high = x["box"][2] - x["box"][0], x["box"][3] - x["box"][1]
-        if x["type"] == "Button" and x["name"]:
-            a, b = measure(x["name"])
+        name = x["name"].removeprefix("Vrsta datoteke: ")
+        if x["type"] in ("Button", "RadioButton") and name and name not in NO_WORDS:
+            a, b = measure(name, 14 if high < 30 * LETTERS * DPI / 96 else 15, TITLE if x["type"] == "RadioButton" or name != x["name"] else STRONG) if own else measure(name, 12, "Segoe UI")
             if a + 6 > wide or b > high:
                 bad.append(f"text does not fit into the button: needs {a} x {b}, has {wide} x {high}: {say(x)}")
-        elif x["type"] == "Text" and x["parent"] in status and x["name"]:
-            a, b = measure(x["name"])
+        elif x["type"] == "Text" and name and own and low and x["box"][1] >= low[1]:
+            a, b = measure(name, 14, USUAL)
             if a > wide + 2:
                 bad.append(f"text at the bottom is cut off: needs {a}, has {wide}: {say(x)}")
-        elif x["type"] == "Text" and x["name"]:
-            a, b = measure(x["name"], middle, width=wide + 2)
+        elif x["type"] == "Text" and name:
+            a, b = measure(name, 14, USUAL, wide + 2) if own else measure(name, 12, "Segoe UI", wide + 2)      # titles are bigger; whether they fit, the pictures show
             if a > wide + 2 or b > high + 2:
                 bad.append(f"text does not fit into its place: needs {a} x {b}, has {wide} x {high}: {say(x)}")
         elif x["type"] == "HeaderItem" and headers:
-            a, b = measure(x["name"])
-            if a + 8 > wide:
-                bad.append(f"column title is cut off: needs {a + 8}, has {wide}: {say(x)}")
-    for i in status:                                # a text for which there was no room is hidden by Windows and then simply missing
-        names = [x["name"] for x in e if x["parent"] == i and x["type"] == "Text" and x["name"] and (x["off"] or not x["box"] or x["box"][2] <= x["box"][0])]
-        if names:
-            bad.append(f"text at the bottom is not shown at all: {names}")
+            a = measure(name.rstrip(" ▲▼"), 14, TITLE)[0] + int((35 if name[-1:] in "▲▼" else 20) * LETTERS * DPI / 96)
+            if a > wide:
+                bad.append(f"column title is cut off: needs {a}, has {wide}: {say(x)}")
     return bad
 
 
@@ -250,22 +259,16 @@ class Window(Driver):
         """a place on the screen in the n-th row, from 0"""
         r = w.RECT()
         u.GetWindowRect(self.part("HEADER"), ctypes.byref(r))
-        return r.left + 60, r.bottom + int((n + 0.5) * 19 * DPI / 96)
+        return r.left + 60, r.bottom + int((n + 0.5) * 26 * LETTERS * DPI / 96)
 
     def message(self):
-        """the text of the message box that is open, or None"""
+        """the text of the question or message that is open, or None"""
         d = self.dialog()
-        return " ".join(t.text(c) for c in t.children(d) if t.text(c)) if d else None
+        return " ".join(t.text(c) for c in t.children(d) if t.text(c) and u.IsWindowVisible(c)) if d else None
 
     def answer(self, button):
-        """presses a button of the message box: 1 OK, 2 cancel, 6 yes, 7 no"""
-        d = self.dialog()
-        b = [c for c in t.children(d) if "BUTTON" in t.kind(c).upper()]
-        if len(b) == 1:                                               # "OK" alone has another number in Windows
-            u.PostMessageW(b[0], 0xF5, 0, 0)
-        else:
-            u.PostMessageW(d, 0x111, button, 0)
-        until(lambda: not self.dialog(), 5, "the message box closes")
+        """presses "Da", "Ne" or "V redu" in the question that is open"""
+        Driver.answer(self, button)
 
     def screen_text(self):
         """everything that is written in the window now"""
@@ -295,7 +298,7 @@ class Window(Driver):
         for x in range(r.left, r.right):
             k = self.hit(x, (r.top + r.bottom) // 2)
             places[k] = (places.get(k, (x,))[0], x)
-        return row_mistakes((r.left, r.top, r.right, r.bottom), tabs, buttons, places, measure("N26-0001")[0])
+        return row_mistakes((r.left, r.top, r.right, r.bottom), tabs, buttons, places, measure("N26-0001", 15.5, TITLE)[0])
 
     def broken(self):
         """the window in which Windows or .NET tells that the program has crashed, or None"""

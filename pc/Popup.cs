@@ -46,7 +46,7 @@ namespace Sokol.Pc
             {
                 var x = i as ToolStripMenuItem;
                 if (x == null) continue;
-                wide = Math.Max(wide, Ui.Px(42) + Ui.Wide(x.Text.Replace("&&", "&"), Face.Strong, 15) + (string.IsNullOrEmpty(x.ShortcutKeyDisplayString) ? 0 : Ui.Px(22) + Ui.Wide(x.ShortcutKeyDisplayString, Face.Usual, 13.5)) + Ui.Px(x.HasDropDownItems ? 32 : 14));
+                wide = Math.Max(wide, Ui.Px(42) + Ui.Wide(x.Text.Replace("&&", "&"), Face.Strong, 15) + (string.IsNullOrEmpty(x.ShortcutKeyDisplayString) ? 0 : Ui.Px(22) + Ui.Wide(x.ShortcutKeyDisplayString, Face.Usual, 13.5)) + Ui.Px(x.HasDropDownItems ? 44 : 26));
             }
             foreach (ToolStripItem i in m.Items)
             {
@@ -74,13 +74,13 @@ namespace Sokol.Pc
             protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e) { }
             protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e) { }
             protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { if (!(e.Item is ToolStripMenuItem)) base.OnRenderArrow(e); }        // those for a menu that is too long
-            protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e) { using (var p = new Pen(Look.Line)) e.Graphics.DrawLine(p, Ui.Px(4), e.Item.Height / 2, e.Item.Width - Ui.Px(4), e.Item.Height / 2); }
+            protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e) { using (var p = new Pen(Look.Line)) e.Graphics.DrawLine(p, Ui.Px(4), e.Item.Height / 2, e.ToolStrip.ClientSize.Width - e.Item.Bounds.Left - Ui.Px(9), e.Item.Height / 2); }
 
             protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
             {
                 var i = (ToolStripMenuItem)e.Item;
                 var g = e.Graphics;
-                var r = new Rectangle(Point.Empty, i.Size);
+                var r = Rectangle.FromLTRB(0, 0, Math.Min(i.Width, e.ToolStrip.ClientSize.Width - i.Bounds.Left - Ui.Px(5)), i.Height);       // Windows makes the menu a little narrower than its lines
                 var look = i.Tag as Look_ ?? new Look_();
                 bool on = i.Selected && i.Enabled || i.HasDropDownItems && i.DropDown.Visible;
                 if (on) Ui.Box(g, r, 6, Look.Chosen, Color.Empty);
@@ -106,7 +106,7 @@ namespace Sokol.Pc
 
         static int Top_ { get { return Ui.Px(44); } }
 
-        public Dialog(string title, int wide = 500)
+        public Dialog(string title, int wide = 520)
         {
             this.wide = Ui.Px(wide);
             Text = title;
@@ -219,8 +219,8 @@ namespace Sokol.Pc
             if (question)
             {
                 Button("Da", DialogResult.Yes, Way.Main);
-                ActiveControl = Button("Ne", DialogResult.No);         // Enter alone never does what was asked about
-                Shown += (s, e) => ActiveControl.Focus();
+                var no = Button("Ne", DialogResult.No);
+                Shown += (s, e) => no.Focus();                 // Enter alone never does what was asked about
             }
             else AcceptButton = Button("V redu", DialogResult.OK, Way.Main);
         }

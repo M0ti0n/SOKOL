@@ -25,6 +25,7 @@ namespace Sokol.Pc
         [StructLayout(LayoutKind.Sequential)] struct Draw { public Head Head; public int Stage; public IntPtr Hdc; public int L, T, R, B; public IntPtr Item; public int State; public IntPtr Param; }
         [StructLayout(LayoutKind.Sequential)] struct Place { public IntPtr Rect, Window; }
         [DllImport("user32")] static extern IntPtr SendMessageW(IntPtr window, int message, IntPtr w, IntPtr l);
+        [DllImport("user32")] static extern int GetWindowLongW(IntPtr window, int what);
         [DllImport("user32")] static extern bool GetClientRect(IntPtr window, int[] box);
 
         /// <summary>A right click on the titles of the columns (or the menu key for them), with the place on the screen.</summary>
@@ -86,6 +87,18 @@ namespace Sokol.Pc
             if (column >= 0 && Pulled != null) BeginInvoke((Action)(() => { Pulled(column); Pulling = false; }));          // afterwards: now the old width still holds. Pulled with the mouse, or a double click between two titles
         }
 
+        /// <summary>When the list becomes narrower, Windows sometimes leaves a scroll bar for columns that fit again.</summary>
+        public void NoEmptyScrollBar()
+        {
+            if (Native.Show == -1 || !IsHandleCreated || Columns.Count == 0 || (GetWindowLongW(Handle, -16) & 0x100000) == 0) return;
+            int sum = 0;
+            foreach (ColumnHeader h in Columns) sum += h.Width;
+            if (sum > ClientSize.Width) return;
+            int w = Columns[0].Width;
+            Columns[0].Width = w - 1;
+            Columns[0].Width = w;
+        }
+
         const int Before = 1, After = 2, OneBefore = 0x10001, AskEach = 0x20, AskAfter = 0x10, Done = 4;
 
         int DrawTitle(Draw d)
@@ -109,7 +122,7 @@ namespace Sokol.Pc
                 var k = (Column)Columns[n].Tag;
                 bool by = k == Sorted;
                 Ground(g, r, (d.State & 1) != 0 ? Look.Chosen : Look.Soften);
-                using (var p = new Pen(Look.Line)) g.DrawLine(p, r.Right - 1, r.Top + Ui.Px(8), r.Right - 1, r.Bottom - Ui.Px(8));       // here it can be made wider
+                if (r.Right < ClientSize.Width - 2) using (var p = new Pen(Look.Line)) g.DrawLine(p, r.Right - 1, r.Top + Ui.Px(8), r.Right - 1, r.Bottom - Ui.Px(8));       // here it can be made wider
                 var color = by ? Look.StrongOnSoft : Look.Soft;
                 int edge = Ui.Px(10), arrow = by ? Ui.Px(15) : 0, wide = Math.Max(0, Math.Min(Ui.Wide(k.Title, Face.Title, 14), r.Width - 2 * edge - arrow));
                 int left = k.Right ? r.Right - edge - arrow - wide : r.Left + edge;
@@ -174,16 +187,22 @@ namespace Sokol.Pc
             return Done;
         }
 
-        /// <summary>A path that is too long loses its beginning: what tells the folders apart is at the end.</summary>
+        /// <summary>
+        /// A path that is too long loses its beginning: what tells the folders apart is at the end. Where only "RISBE" would be left and there is
+        /// still room, the folder above it comes too, and then the end has the dots.
+        /// </summary>
         static string Shorter(string path, int wide)
         {
             if (Ui.Wide(path, Face.Usual, 14.5) <= wide) return path;
+            string longer = null;
             for (int i = path.IndexOf('\\', path.StartsWith("\\\\") ? 2 : 0); i >= 0 && i < path.Length - 1; i = path.IndexOf('\\', i + 1))
             {
                 string s = "…" + path.Substring(i);
-                if (Ui.Wide(s, Face.Usual, 14.5) <= wide) return s;
+                int w = Ui.Wide(s, Face.Usual, 14.5);
+                if (w <= wide) return longer != null && w < wide * 0.6 ? longer : s;
+                longer = s;
             }
-            return "…" + path.Substring(Math.Max(0, path.LastIndexOf('\\')));
+            return longer ?? path;
         }
 
         // The kinds of files have the same colors as in the other apps where these have them.

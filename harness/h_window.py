@@ -42,17 +42,13 @@ class Usual(Window):
         self.assertEqual(self.opened(), [], "the file itself must not be opened")
 
     def test_kinds(self):
-        """Every choice of the list of kinds."""
+        """Every kind of files."""
         for n in ("slika.jpg", "tabela.xlsx", "nekaj.xyz"):
             t.write(os.path.join(self.d, n))
         self.open(65)
-        combo = self.part("COMBOBOX")
-        for i, rows in enumerate((65, 6, 20, 20, 20, 1, 1)):           # everything, folders, DWG, STEP, PDF, pictures, documents
+        for i, (name, rows) in enumerate((("Vse", 65), ("Mape", 6), ("DWG, DXF", 20), ("STEP", 20), ("PDF", 20), ("Slike", 1), ("Dokumenti", 1))):
             with self.subTest(kind=i):
-                self.mouse(*self.place(combo))
-                self.tap(HOME)
-                self.tap(DOWN, i)
-                self.tap(ENTER)
+                self.mouse(*self.place(next(c for c in t.children(self.main()) if t.text(c) == name)))
                 time.sleep(0.8)
                 if i == 1:
                     note(f"only folders without words: {self.rows()} rows")
@@ -80,8 +76,28 @@ class Usual(Window):
         self.press(SHIFT, DOWN)
         self.tap(ENTER)
         until(self.dialog, 10, "a question for six")
-        self.answer(6)
+        self.answer("Da")
         until(lambda: len(self.opened()) == 11, 30, "six more opened")
+
+
+    def test_hides_a_kind(self):
+        """Hides the .bak files of a program with one click in the menu of such a file; the window says how many are hidden, also after a new start."""
+        for n in ("Skoba.dwg", "Skoba.old", "Nosilec.old"):
+            t.write(os.path.join(self.d, n))
+        self.open(65)
+        self.type("skoba old")
+        until(lambda: self.rows() == 1, 5)
+        self.mouse(*self.row_place(0), "right")
+        self.open_menu()
+        self.tap(UP, 2)
+        self.tap(ENTER)
+        until(lambda: self.rows() == 0 and "je skrito" in self.screen_text(), 5)
+        self.type("skoba")
+        until(lambda: self.rows() == 1 and "Skritih: 1" in self.screen_text(), 5)
+        u.PostMessageW(self.main(), 0x10, 0, 0)
+        self.p.wait(10)
+        self.open(63)
+        self.assertIn("Skritih: 2", self.screen_text())
 
 
 class Novice(Window):
@@ -133,6 +149,27 @@ class Novice(Window):
         self.ok("200 keys")
         self.assertIsNone(self.dialog())
 
+    def test_hides_too_much(self):
+        """Types all drawings into the endings that are not shown. The window does not only say that nothing was found; it says that everything is hidden, and one click brings it back."""
+        self.open()
+        d = self.settings()
+        self.click("Skrite datoteke", d)
+        time.sleep(0.4)
+        e = next(c for c in t.children(d) if "EDIT" in t.kind(c).upper() and u.IsWindowVisible(c))
+        for typed, good in (("dwg/pdf", False), ("..", False), ("moja mapa\\bak", False), ("*.dwg; PDF,.step", True)):
+            u.SendMessageW(e, 0x0C, 0, ctypes.cast(ctypes.create_unicode_buffer(typed), w.LPVOID))
+            self.click("V redu", d)
+            time.sleep(0.6)
+            with self.subTest(typed=typed):
+                self.assertEqual(not u.IsWindow(d), good)
+        until(lambda: self.rows() == 2, 5)
+        self.type("1536")
+        until(lambda: self.rows() == 0 and "je skrito" in self.screen_text(), 5)
+        shot(self.main(), "everything-is-hidden")
+        self.click("Pokaži")
+        until(lambda: self.rows() == 1, 5)
+        note("everything-is-hidden.png: does a beginner understand why the list is empty, and what to click?")
+
     def test_clicks_on_nothing(self):
         """Double clicks where there is no file open nothing."""
         self.open()
@@ -173,7 +210,7 @@ class Novice(Window):
         until(self.dialog, 40, "a message")
         shot(self.dialog(), "message-file-is-gone")
         self.assertIn("ne morem odpreti", self.message())
-        self.answer(1)
+        self.answer("V redu")
         self.ok("file is gone")
 
     def test_no_connection_to_the_folder(self):
@@ -189,7 +226,7 @@ class Novice(Window):
             time.sleep(0.2)
         until(self.dialog, 60, "a message")
         self.assertIn("Raziskovalc", self.message())
-        self.answer(1)
+        self.answer("V redu")
 
     def test_server_away_while_working(self):
         """The server goes away while somebody types, clicks and opens; then it comes back. Nobody has to restart the window."""
@@ -274,8 +311,7 @@ class FirstStart(Window):
         for a in ("\\\\127.0.0.1\\", "http://127.0.0.1:8098/", " 127.0.0.1 "):
             with self.subTest(address=a):
                 if not self.box():
-                    b = next(c for c in t.children(t.windows(self.p.pid)[0]) if t.text(c).startswith("Nastavitve"))
-                    u.PostMessageW(b, 0xF5, 0, 0)
+                    self.settings()
                 self.enter(a)
                 until(lambda: not self.box() and self.rows() == 62, 15, "connected")
 

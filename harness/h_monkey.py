@@ -30,8 +30,9 @@ class Monkey(Window):
             self.assertIsNone(self.p.poll(), f"the window has ended. The last steps: {last}")
             self.assertIsNone(self.broken(), f"the program has crashed. The last steps: {last}")
             for h in t.windows(self.p.pid):                           # questions and the settings are closed again, sometimes with yes
-                if t.kind(h) == "#32770":
-                    u.PostMessageW(h, 0x111, r.choice((1, 2, 2, 7, 7)), 0)
+                if h == self.dialog():
+                    buttons = [c for c in t.children(h) if t.text(c) in ("Da", "Ne", "V redu")]
+                    u.PostMessageW(r.choice(buttons), 0xF5, 0, 0)
                 elif "nastavitve" in t.text(h) and r.random() < 0.3:
                     u.PostMessageW(h, 0x10, 0, 0)
             try:
@@ -40,10 +41,10 @@ class Monkey(Window):
                 time.sleep(0.2)
                 continue
             u.GetWindowRect(m, ctypes.byref(area))
-            x, y = r.randrange(area.left + 12, max(area.left + 13, area.right - 12)), r.randrange(area.top + 40, max(area.top + 41, area.bottom - 8))
+            x, y = r.randrange(area.left + 12, max(area.left + 13, area.right - 12)), r.randrange(area.top + 56, max(area.top + 57, area.bottom - 8))
             what = r.random()
             if u.GetForegroundWindow() not in t.windows(self.p.pid) and what < 0.7:
-                self.mouse(area.left + 60, area.top + 60)             # never type into another program
+                self.mouse(area.left + 60, area.top + 80)             # never type into another program
                 continue
             if what < 0.35:
                 k = r.choice(safe)
@@ -58,7 +59,7 @@ class Monkey(Window):
                 say(f"types {s[:20]}")
                 self.type(s)
             elif what < 0.62 and self.has_tabs():                     # in the row of tabs, but not on the three buttons of the window
-                y = area.top + r.randrange(8, 30)
+                y = area.top + r.randrange(12, 44)
                 if self.hit(x, y) in (1, 2):
                     to = r.choice((None, None, None, r.randrange(area.left + 12, max(area.left + 13, area.right - 12))))
                     say(f"tabs {x - area.left} -> {to and to - area.left}")

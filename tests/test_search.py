@@ -160,7 +160,7 @@ class Finding(Base):
 class Hiding(Base):
     def test_endings(self):
         """Files with chosen endings are left out and counted, so that nobody thinks they are missing."""
-        for f in ("Nosilec.dwg", "Nosilec.bak", "stari/Nosilec.BAK", "Nosilec.sv$", "Nosilec.tmp.dwg", "bak", "nosilec.bak/b.pdf", "Nosilec."):
+        for f in ("Nosilec.dwg", "Nosilec.bak", "stari/Nosilec.BAK", "Nosilec.sv$", "Nosilec.tmp.dwg", "bak", "Nosilec mapa.bak/b.pdf", "Nosilec"):
             write(self.p(*f.split("/")))
         self.go()
 
@@ -172,7 +172,7 @@ class Hiding(Base):
         everything, n = ask("nosilec", [])
         self.assertEqual(n, 0)
         rest = [x for x in everything if x not in ("Nosilec.bak", "stari/Nosilec.BAK")]
-        self.assertIn("nosilec.bak", rest)                              # a folder is never hidden, nor what is in it
+        self.assertIn("Nosilec mapa.bak", rest)                              # a folder is never hidden, nor what is in it
         self.assertEqual(ask("nosilec", ["bak"]), (rest, 2))
         self.assertEqual(ask("nosilec", [".BAK", "sv$", "exe"]), ([x for x in rest if x != "Nosilec.sv$"], 3))
         self.assertEqual(ask("nosilec", ["bak"], kind="cad"), (["Nosilec.dwg", "Nosilec.tmp.dwg"], 0))      # only what would have been there

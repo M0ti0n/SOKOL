@@ -251,7 +251,7 @@ class OtherApps(Base):
                 for desc in (False, True):
                     code, a = self.api("/api/search", {"q": "n26", "kind": kind, "sort": sort, "desc": desc, "limit": 50})
                     self.assertEqual(code, 200)
-                    self.assertEqual(set(a), {"found", "files", "dirs", "change", "listing", "ms", "folders", "items"})
+                    self.assertEqual(set(a), {"found", "hidden", "files", "dirs", "change", "listing", "ms", "folders", "items"})
                     self.assertEqual(set(a["folders"][0]), {"name", "share"})
                     self.assertLessEqual(len(a["items"]), min(50, a["found"]))
                     for i in a["items"]:

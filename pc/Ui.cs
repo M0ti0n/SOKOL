@@ -269,6 +269,13 @@ namespace Sokol.Pc
         }
     }
 
+    /// <summary>One line of text, in the middle of its height; what is too long ends with dots.</summary>
+    sealed class OneLine : Label
+    {
+        public OneLine() { UseMnemonic = false; AutoSize = false; Margin = Padding.Empty; DoubleBuffered = ResizeRedraw = true; }
+        protected override void OnPaint(PaintEventArgs e) { e.Graphics.Clear(BackColor); Ui.Write(e.Graphics, Text, Face.Usual, 14, ClientRectangle, ForeColor, Ui.Line); }
+    }
+
     enum Way { Usual, Main, Link, Quiet, Choice }
 
     /// <summary>A button. Quiet: only a cross; Link: words with a line under them; Choice: opens a menu.</summary>
@@ -405,7 +412,7 @@ namespace Sokol.Pc
                         g.FillPath(b, p);
                         g.ResetClip();
                     }
-                if (!first) using (var b = new SolidBrush(Look.Line)) g.FillRectangle(b, 0, t, t, Height - 2 * t);
+                if (!first) using (var b = new SolidBrush(Look.Line)) g.FillRectangle(b, 0, t, Math.Max(1, Ui.Px(1)), Height - 2 * t);
                 Ui.Write(g, Text, Face.Title, 15, new Rectangle(t / 2, 0, Width - t / 2, Height), Checked ? Look.OnChosen : Look.InkOnPlate, Ui.Centered);
                 if (Focused) Ui.Box(g, Rectangle.Inflate(ClientRectangle, 0, 0), 8, Color.Empty, Look.Gold, 2.5);
             }
@@ -477,7 +484,7 @@ namespace Sokol.Pc
     /// <summary>A box to type in, with round corners and a gold edge while the keyboard is there.</summary>
     sealed class Field : Control
     {
-        public readonly TextBox Box = new TextBox { BorderStyle = BorderStyle.None };
+        public readonly TextBox Box = new TextBox { BorderStyle = BorderStyle.None, AutoSize = false };
         public readonly Knob Clear = new Knob { Way = Way.Quiet, AccessibleName = "Pobriši iskanje", TabStop = false, Visible = false };
         readonly bool search;
         bool bad;
@@ -493,6 +500,7 @@ namespace Sokol.Pc
             Box.LostFocus += (s, e) => Invalidate();
             Box.TextChanged += (s, e) => Clear.Visible = search && Box.TextLength > 0;
             Clear.Click += (s, e) => { Box.Clear(); Box.Focus(); };
+            Box.Height = Box.Font.Height + Ui.Px(5);           // otherwise the lower part of g and j is cut off
             Controls.Add(Box);
             Controls.Add(Clear);
             Height = Ui.Px(42);
@@ -511,7 +519,7 @@ namespace Sokol.Pc
             if (Box == null) return;
             int s = Ui.Px(32), left = Ui.Px(search ? 43 : 12);
             Clear.SetBounds(Width - s - Ui.Px(6), (Height - s) / 2, s, s);
-            Box.SetBounds(left, (Height - Box.Height) / 2, Math.Max(10, Width - left - (search ? s + Ui.Px(10) : Ui.Px(12))), Box.Height);
+            Box.SetBounds(left, (Height - Box.Height) / 2 + Ui.Px(1), Math.Max(10, Width - left - (search ? s + Ui.Px(10) : Ui.Px(12))), Box.Height);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -604,12 +612,10 @@ namespace Sokol.Pc
     /// <summary>The line at the bottom: what was found, what is hidden, and the state of the list on the server.</summary>
     sealed class BottomLine : Control
     {
-        public readonly Label Left_ = Make(), Hidden = Make(), Right_ = Make();
+        public readonly OneLine Left_ = new OneLine(), Hidden = new OneLine(), Right_ = new OneLine();
         public readonly Knob More = new Knob { Way = Way.Link, Visible = false };
         string few = "";
         bool? good;
-
-        static Label Make() { return new Label { AutoSize = false, AutoEllipsis = true, UseMnemonic = false, TextAlign = ContentAlignment.MiddleLeft, Font = Ui.Letters(Face.Usual, 14) }; }
 
         public BottomLine()
         {
@@ -636,7 +642,7 @@ namespace Sokol.Pc
             Func<string, int> wide = s => s.Length == 0 ? 0 : Ui.Wide(s, Face.Usual, 14) + Ui.Px(8);
             string all = Tag as string ?? "";
             int left = wide(Left_.Text), hide = More.Text.Length == 0 ? 0 : wide(Hidden.Text), link = More.Text.Length == 0 ? 0 : More.Best.Width;
-            int need = Math.Min(left, room / 2) + (link > 0 ? gap + hide + link : 0) + gap;
+            int need = left + (link > 0 ? gap + hide + link : 0) + gap;         // what somebody has just done is more important than the state on the right
             string right = need + wide(all) + point <= room ? all : need + wide(few) + point <= room ? few : "";
             int r = right.Length == 0 ? 0 : wide(right) + point;
             if (link > 0 && left + gap + hide + link + gap + r > room && Math.Min(left, room / 2) + gap + hide + link > room) hide = 0;
@@ -667,7 +673,7 @@ namespace Sokol.Pc
             if (dot < 0) return;
             int s = Ui.Px(9);
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using (var b = new SolidBrush(good == true ? Look.Good : Look.Wrong)) g.FillEllipse(b, dot, (Height - s) / 2, s, s);
+            using (var b = new SolidBrush(good == true ? Look.Good : Look.Wrong)) g.FillEllipse(b, dot, (Height - s) / 2 + Ui.Px(1), s, s);
         }
     }
 }

@@ -3,7 +3,7 @@ import collections, ctypes, json, os, time, unittest
 from ctypes import wintypes as w
 
 import h_ui
-from ui import DPI, Window, alive, client, layout, measure, note, pixels, shot, t, u, until
+from ui import DPI, TITLE, Window, alive, bottom_line, client, layout, measure, note, pixels, shot, t, u, until
 
 ENTER, ESC, DOWN, UP, TAB, CTRL, SHIFT = 0x0D, 0x1B, 0x28, 0x26, 0x09, 0x11, 0x10
 MENU = ["Nov zavihek", "Podvoji zavihek", "Znova odpri zaprti zavihek", "Zapri zavihek", "Zapri druge zavihke"]
@@ -96,7 +96,7 @@ class Places(Tabs):
         contrast = lambda a, b: (max(light(a), light(b)) + 0.05) / (min(light(a), light(b)) + 0.05)
         ground = lambda l: collections.Counter(l).most_common(1)[0][0]
         tabs = self.row_of_tabs()[0]
-        status = next(x["box"] for x in h_ui.tree(h) if x["type"] == "StatusBar")
+        status = bottom_line(h)
         for name, box in [(x[0], x[1]) for x in tabs] + [("the line at the bottom", status)]:
             part = cut(box)
             g = ground(part)
@@ -190,7 +190,7 @@ class Usual(Tabs):
         time.sleep(0.4)
         before = self.titles()
         row = client(h)
-        y = 30 + int(16 * DPI / 96)
+        y = 30 + int(24 * DPI / 96)
         free = [x for x in range(row[0], row[2]) if self.hit(x, y) == 2]
         self.assertGreater(len(free), 20, "nothing to take hold of")
         x = free[len(free) // 2]
@@ -316,14 +316,11 @@ class Novice(Tabs):
             self.ok("double click on " + name)
         note(f"a double click on + has opened {len(self.titles()) - 2} tabs")
         r = client(self.main())
-        self.mouse(r[0] + 10, r[1] + 16)                              # the icon shows the menu of Windows
-        self.mouse(r[0] + 10, r[1] + 16)
+        self.mouse(r[0] + 30, r[1] + 24)                              # the falcon shows the menu of the program, a second click closes it
+        self.mouse(r[0] + 30, r[1] + 24)
         time.sleep(0.5)
         self.tap(ESC, 2)
-        if self.p.poll() is not None:
-            note("a second click on the icon has closed the window, as Windows does with other programs")
-        else:
-            self.ok("double click on the icon")
+        self.ok("double click on the falcon")
         self.assertEqual(self.opened(), [])
 
     def test_server_away(self):

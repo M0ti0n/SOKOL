@@ -176,7 +176,7 @@ namespace Sokol.Pc
             list.RetrieveVirtualItem += (s, e) => e.Item = Row(e.ItemIndex);
             list.DoubleClick += (s, e) => Open();
             list.ColumnClick += (s, e) => SortBy((Column)list.Columns[e.Column].Tag);
-            list.ClientSizeChanged += (s, e) => Fit();
+            list.ClientSizeChanged += (s, e) => { Fit(); if (IsHandleCreated) BeginInvoke((Action)(() => { if (!list.Pulling) list.NoEmptyScrollBar(); })); };
             list.Pulled += n => { if (n >= list.Columns.Count) return; var h = list.Columns[n]; if (n == 0 && h.Width < LeastName) h.Width = LeastName; wanted[(Column)h.Tag] = h.Width; };
             list.ColumnReordered += (s, e) => BeginInvoke((Action)(() => memory["stolpci"] = GetColumns()));     // afterwards: now the old places still hold
             list.KeyDown += ListKey;
@@ -324,6 +324,7 @@ namespace Sokol.Pc
             list.EndUpdate();
             list.Invalidate();
             if (a.Items.Count > 0) note.Visible = false;
+            else if (a.Hidden > 0) note.Say("Vse najdeno je skrito\nSpodaj klikni »Pokaži«. Kaj je skrito, izbereš v nastavitvah.", "hide");
             else if (a.Files > 0) note.Say(Advice(), "nothing");
             else note.Say(a.Listing ? "SOKOL še dela seznam\nPočakaj malo." : "Seznam na strežniku je prazen", "search");
             if (tab.Everything) bottom.Say("Prikazane so tudi skrite", "Skrij");

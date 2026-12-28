@@ -10,11 +10,11 @@ SIZES = [(560, 320), (640, 400), (800, 500), (1000, 640), (560, 700), (1000, 320
 
 class Layout(Window):
     def places(self):
-        """where the controls are, counted from the corner of the window"""
+        """where the controls are: from the left, from the top, from the right, height"""
         x, y, r, b = client(self.main())
         e = tree(self.main())
         return {(k["type"], k["name"] if k["type"] != "Text" else ""): (k["box"][0] - x, k["box"][1] - y, r - k["box"][2], k["box"][3] - k["box"][1])
-                for k in e if k["type"] in ("Edit", "ComboBox", "Button", "Header", "StatusBar") and k["box"] and k["name"] not in ("Minimize", "Maximize", "Close", "Restore")}
+                for k in e if k["type"] in ("Edit", "RadioButton", "Header") and k["box"] and not k["off"]}
 
     def test_every_size(self):
         self.open()
@@ -38,19 +38,23 @@ class Layout(Window):
         self.good_layout(h, "size-smallest")
 
     def test_the_top_row_stays_in_place(self):
-        """The box grows with the window; the choice of kinds and the button keep their distance from the right edge, at every size and after many changes."""
+        """The box grows with the window; the kinds of files keep their distance from the right edge, at every size and after many changes. In a narrow window they are one button."""
         self.open()
         self.size(1000, 640)
         before = self.places()
+        self.assertEqual(len([k for k in before if k[0] == "RadioButton"]), 7)
         for x, y in SIZES:
             self.size(x, y)
             now = self.places()
-            for k in before:
+            kinds = [k for k in now if k[0] == "RadioButton"]
+            with self.subTest(size=f"{x}x{y}", what="kinds"):
+                self.assertIn(len(kinds), (0, 7))
+                if not kinds:
+                    self.assertTrue(any(k["name"] == "Vrsta datoteke: Vse" and not k["off"] for k in tree(self.main())), "no kinds at all")
+            for k in set(before) & set(now):
                 with self.subTest(size=f"{x}x{y}", control=k):
-                    if k[0] == "StatusBar":
-                        continue
                     self.assertAlmostEqual(before[k][1], now[k][1], delta=1, msg="moved up or down")
-                    if k[0] in ("ComboBox", "Button"):
+                    if k[0] == "RadioButton":
                         self.assertAlmostEqual(before[k][2], now[k][2], delta=1, msg="distance from the right edge")
                     elif k[0] == "Edit":
                         self.assertAlmostEqual(before[k][0], now[k][0], delta=1, msg="distance from the left edge")
@@ -89,15 +93,50 @@ class Layout(Window):
         until(lambda: "ne odgovarja" in self.screen_text(), 25, "says that the server is away")
         look("server-away")
 
+    def test_hidden_files_at_the_bottom(self):
+        """The number of hidden files and the button beside it, together with every other text at the bottom, in the smallest and in the usual size."""
+        for n in range(3):
+            t.write(os.path.join(self.d, f"Skoba {n}.bak"))
+        t.write(os.path.join(self.d, "Skoba.dwg"))
+        self.open(63)
+        self.type("skoba")
+        until(lambda: self.rows() == 1, 5)
+        for button, rows in (("Pokaži", 4), ("Skrij", 1)):
+            for x, y in ((560, 320), (1000, 640)):
+                with self.subTest(button=button, size=x):
+                    self.size(x, y)
+                    self.assertTrue(any(t.text(c) == button and u.IsWindowVisible(c) for c in t.children(self.main())), "the button is not there")
+                    self.good_layout(self.main(), f"hidden-{rows}-{x}")
+            self.click(button)
+            until(lambda: self.rows() == rows, 5)
+        self.type("skoba bak")
+        until(lambda: self.rows() == 0, 5)
+        for x, y in ((560, 320), (1000, 640)):
+            self.size(x, y)
+            self.good_layout(self.main(), f"hidden-everything-{x}")
+        self.assertIn("je skrito", self.screen_text())
+
     def test_kinds_and_titles(self):
         """All choices of the list of kinds fit into it, and the titles of all columns with an arrow fit into their usual width."""
         self.open()
-        combo = self.part("COMBOBOX")
-        r = w.RECT()
-        u.GetClientRect(combo, ctypes.byref(r))
-        for text in ("Vse", "Mape", "DWG, DXF", "STEP", "PDF", "Slike", "Dokumenti"):
+        kinds = ["Vse", "Mape", "DWG, DXF", "STEP", "PDF", "Slike", "Dokumenti"]
+        self.size(560, 400)
+        for i, text in enumerate(kinds):
+            before = set(t.windows(self.p.pid))
+            b = next(x["box"] for x in tree(self.main()) if x["name"].startswith("Vrsta datoteke: "))
+            self.mouse((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
+            m = t.until_value(lambda: next(iter(set(t.windows(self.p.pid)) - before), None))
+            if not i:
+                self.check_menu(m, "menu-kinds", kinds)
+            self.tap(0x28, i + 1)
+            self.tap(0x0D)
+            time.sleep(0.5)
             with self.subTest(kind=text):
-                self.assertLess(measure(text, 11)[0] + int(22 * DPI / 96), r.right, "longer than the box with its arrow")
+                self.assertEqual([x for x in layout(self.main()) if "button" in x], [])
+                self.assertTrue(any(x["name"] == "Vrsta datoteke: " + text for x in tree(self.main())))
+        self.size(1000, 640)
+        self.click("Vse")
+        time.sleep(0.5)
         for n in range(4):
             e = [x for x in tree(self.main()) if x["type"] == "HeaderItem" and x["box"] and not x["off"]]
             if n >= len(e):
@@ -125,7 +164,7 @@ class Layout(Window):
         for i, x in enumerate(items):
             with self.subTest(line=x["name"]):
                 self.assertTrue(whole[0] - 1 <= x["box"][0] and x["box"][2] <= whole[2] + 1 and whole[1] - 1 <= x["box"][1] and x["box"][3] <= whole[3] + 1, f"outside the menu: {x} {whole}")
-                self.assertLessEqual(measure(x["name"])[0] + int(30 * DPI / 96), x["box"][2] - x["box"][0], "text longer than the line")
+                self.assertLessEqual(measure(x["name"])[0] + int(41 * ui.LETTERS * DPI / 96), x["box"][2] - x["box"][0] + 1, "text longer than the line")
                 if i:
                     self.assertGreaterEqual(x["box"][1], items[i - 1]["box"][3] - 1, "lines lie over each other")
         self.assertTrue(whole[0] >= -1 and whole[1] >= -1 and whole[2] <= screen[2] + 1 and whole[3] <= screen[3] + 1, f"outside the screen: {whole} {screen}")
@@ -134,9 +173,14 @@ class Layout(Window):
         """The menu of a file and the menu of the titles: every line whole, none over another, and never outside the screen, also in its corner."""
         self.open()
         self.size(800, 500)
-        self.mouse(*self.row_place(1))
-        self.check_menu(self.menu_at(*self.row_place(1)), "menu-file", ["Odpri", "Odpri mapo", "Kopiraj", "Kopiraj pot", "Stolpci"])
-        self.tap(0x1B)
+        usual = ["Odpri", "Odpri mapo", "Kopiraj", "Kopiraj pot"]
+        for words, name, more in (("plosca", "menu-drawing", []), ("ponudba", "menu-file", ["Ne pokaži več datotek .sokoltest"])):
+            self.type(words)
+            time.sleep(1)
+            self.mouse(*self.row_place(0))
+            self.check_menu(self.menu_at(*self.row_place(0)), name, usual + more + ["Stolpci"])
+            self.tap(0x1B)
+        self.type("")
         x, y, r, b = client(self.main())
         head = t.w.RECT()
         u.GetWindowRect(self.part("HEADER"), ctypes.byref(head))
@@ -161,7 +205,7 @@ class Layout(Window):
         note("long-names.png: is the long name cut off inside its own column?")
 
     def test_message_boxes(self):
-        """The questions of the window: whole text, on the screen."""
+        """The questions of the window: whole text, on the screen, and Enter alone means no."""
         self.open()
         self.press(0x1B)
         self.mouse(*self.row_place(1))
@@ -174,7 +218,11 @@ class Layout(Window):
         r = w.RECT()
         u.GetWindowRect(d, ctypes.byref(r))
         self.assertTrue(r.left >= 0 and r.top >= 0 and r.right <= u.GetSystemMetrics(0) and r.bottom <= u.GetSystemMetrics(1))
-        self.answer(7)
+        time.sleep(0.3)
+        self.assertEqual(layout(d), [])
+        self.tap(0x0D)
+        until(lambda: not self.dialog(), 5, "closed")
+        time.sleep(1)
         self.assertEqual(self.opened(), [])
 
 
@@ -197,6 +245,10 @@ class FirstStart(Window):
             time.sleep(0.3)
             with self.subTest(state=name):
                 self.good_layout(box(), name)
+        self.click("Skrite datoteke", box())
+        time.sleep(0.4)
+        with self.subTest(state="hidden files"):
+            self.good_layout(box(), "settings-hidden")
         u.PostMessageW(box(), 0x10, 0, 0)
         until(lambda: not box(), 5)
         with self.subTest(state="without a server"):
@@ -247,13 +299,16 @@ class BigLetters(Window):
             with self.subTest(letters=times, size=f"{x}x{y}"):
                 self.size(x, y)
                 self.good_layout(self.main(), f"letters-{int(times * 100)}-{x}")
-        b = next(c for c in t.children(self.main()) if t.text(c).startswith("Nastavitve"))
-        u.PostMessageW(b, 0xF5, 0, 0)
+        self.settings()
         box = lambda: next((h for h in t.windows(self.p.pid) if "nastavitve" in t.text(h)), None)
         until(box, 10)
         time.sleep(0.5)
         with self.subTest(letters=times, window="settings"):
             self.good_layout(box(), f"letters-{int(times * 100)}-settings")
+        self.click("Skrite datoteke", box())
+        time.sleep(0.5)
+        with self.subTest(letters=times, window="hidden files"):
+            self.good_layout(box(), f"letters-{int(times * 100)}-settings-hidden")
 
     def test_125_percent(self):
         """Letters 1.25 times as big: window and settings."""
@@ -273,14 +328,14 @@ class ForEverybody(Window):
         """Every control that can be used has a name, so that a screen reader can say it."""
         self.open()
         for x in tree(self.main()):
-            if x["type"] in ("ComboBox", "Button", "DataGrid", "List", "Table") and x["box"] and not x["off"]:
+            if x["type"] in ("ComboBox", "Button", "RadioButton", "DataGrid", "List", "Table") and x["box"] and not x["off"]:
                 with self.subTest(control=x["type"], place=x["box"]):
                     self.assertTrue(x["name"].strip())
         old, new = self.names(self.part("EDIT"))                        # the reader above gives the typed text as the name of a box, so this one is asked in the way of a real screen reader
         self.assertEqual((old, new), ("Išči", "Išči"))
 
     def test_tab_key(self):
-        """The Tab key goes through box, kinds, settings and list, comes back to the box, and nothing is left out."""
+        """The Tab key goes through box, kinds and list, comes back to the box, and nothing is left out."""
         self.open()
         r = w.RECT()
         u.GetWindowRect(self.part("EDIT"), ctypes.byref(r))
@@ -291,10 +346,10 @@ class ForEverybody(Window):
             ctypes.cast(info, ctypes.POINTER(w.DWORD))[0] = 72
             u.GetGUIThreadInfo(u.GetWindowThreadProcessId(self.main(), None), info)
             h = ctypes.cast(ctypes.byref(info, 16), ctypes.POINTER(ctypes.c_void_p))[0]
-            seen.append(next((n for n in ("EDIT", "COMBOBOX", "BUTTON", "LISTVIEW") if n in t.kind(h).upper()), "?"))
+            seen.append(next((n for n in ("EDIT", "BUTTON", "LISTVIEW") if n in t.kind(h).upper()), "?"))
             self.tap(0x09)
             time.sleep(0.3)
-        self.assertEqual(seen, ["EDIT", "COMBOBOX", "BUTTON", "LISTVIEW", "EDIT"])
+        self.assertEqual(seen, ["EDIT", "BUTTON", "LISTVIEW", "EDIT", "BUTTON"])
 
 
 if __name__ == "__main__":
