@@ -28,8 +28,9 @@ static class Ask
         while (true)
         {
             string s = Line(what + " (d = da, n = ne)", usual ? "d" : "n").ToLowerInvariant();
-            if (s is "d" or "da") return true;
-            if (s is "n" or "ne") return false;
+            if (s is "d" or "da" or "ja" or "y" or "yes") return true;
+            if (s is "n" or "ne" or "no") return false;
+            Console.WriteLine("  Vpiši d ali n.");
         }
     }
 
@@ -63,11 +64,23 @@ static partial class Setup
             throw new SayException("Ta ukaz potrebuje skrbniške pravice. V meniju Start desno klikni PowerShell, izberi »Zaženi kot skrbnik« in poskusi znova.");
     }
 
+    static Mutex? only;
+
+    /// <summary>Two setups at the same time would take the files from each other. Windows forgets this when the program ends, also when somebody closes the window.</summary>
+    static void Alone()
+    {
+        only = new Mutex(false, @"Global\SokolSetup");
+        try { if (only.WaitOne(0)) return; }
+        catch (AbandonedMutexException) { return; }            // the other one was closed in the middle
+        throw new SayException("Nameščanje ali odstranjevanje že teče v drugem oknu. Dokončaj ga tam ali zapri tisto okno, potem poskusi znova. Tu ni bilo nič spremenjeno.");
+    }
+
     // ---- setup --------------------------------------------------------------------------------------------------------
 
     public static int Install()
     {
         Admin();
+        Alone();
         var v = Environment.OSVersion.Version;
         if (!Environment.Is64BitOperatingSystem || v.Build < 14393)
             throw new SayException($"Ta Windows je prestar (različica {v}). SOKOL potrebuje 64-bitni Windows Server 2016 ali novejši.");
@@ -170,7 +183,7 @@ static partial class Setup
         while (true)
         {
             string p = Ask.Line(list.Count == 0 ? "Mapa" : "Še ena mapa (Enter = ne)");
-            if (p.Length == 0) { if (list.Count > 0) break; continue; }
+            if (p.Length == 0) { if (list.Count > 0) break; Console.WriteLine("  Vpiši vsaj eno mapo, na primer D:\\Narocila"); continue; }
             if (GoodFolder(p, list) is { } full) list.Add(new(AskName(s, full, "", list), full, AskShare(s, full, "")));
         }
         s.Roots = list;
@@ -244,6 +257,7 @@ static partial class Setup
     static string? GoodFolder(string p, List<Root> have)
     {
         string? Bad(string why) { Console.WriteLine("  " + why); return null; }
+        if (p.StartsWith("\\\\")) return Bad("To je omrežna pot. Vpiši pot, kot jo ima ta strežnik sam, na primer D:\\Narocila");
         if (!Path.IsPathFullyQualified(p) || p.StartsWith('\\')) return Bad("Vnesi celo pot na tem strežniku, na primer D:\\Narocila");
         p = Path.GetFullPath(p);
         if (Path.GetPathRoot(p) != p) p = p.TrimEnd('\\');
@@ -252,6 +266,7 @@ static partial class Setup
             if (new DriveInfo(p[..1]).DriveType == DriveType.Network) return Bad("To je omrežni pogon. SOKOL mora teči na strežniku, na katerem so risbe, in tam potrebuje pravo pot.");
         }
         catch (ArgumentException) { return Bad("Takšnega pogona ni."); }
+        if (File.Exists(p)) return Bad($"{p} je datoteka. Vpiši mapo.");
         if (!Directory.Exists(p)) return Bad($"Mape {p} ni. Preveri črkovanje.");
         string a = p.TrimEnd('\\') + '\\';
         foreach (var r in have)
@@ -434,15 +449,32 @@ static partial class Setup
 
     static string Shown(string[] c) => string.Join(' ', c.Select(x => x.AsSpan().IndexOfAny(" ():\\") >= 0 ? $"\"{x}\"" : x));
 
+    /// <summary>Runs a program of Windows. What it says, in the language of the server, is only shown when it did not work.</summary>
     static bool Command(string[] c, bool quiet = false)
     {
-        var p = new ProcessStartInfo(Path.Join(Environment.SystemDirectory, c[0] + ".exe")) { UseShellExecute = false, RedirectStandardOutput = quiet };
+        var p = new ProcessStartInfo(Path.Join(Environment.SystemDirectory, c[0] + ".exe")) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (string a in c[1..]) p.ArgumentList.Add(a);
         using var run = Process.Start(p)!;
-        if (quiet) run.StandardOutput.ReadToEnd();
+        using MemoryStream said = new(), wrong = new();
+        var other = run.StandardError.BaseStream.CopyToAsync(wrong);
+        run.StandardOutput.BaseStream.CopyTo(said);
+        other.Wait();
         run.WaitForExit();
+        if (run.ExitCode != 0 && !quiet) Console.WriteLine("    " + (Oem(said) + "\n" + Oem(wrong)).ReplaceLineEndings("\n").Trim().Replace("\n", "\n    "));
         return run.ExitCode == 0;
     }
+
+    /// <summary>These programs still write in the old character set of the console.</summary>
+    static unsafe string Oem(MemoryStream m)
+    {
+        byte[] b = m.ToArray();
+        if (b.Length == 0) return "";
+        var t = new char[b.Length];
+        fixed (byte* from = b) fixed (char* to = t) return new(t, 0, MultiByteToWideChar(1, 0, from, b.Length, to, t.Length));
+    }
+
+    [LibraryImport("kernel32")]
+    private static unsafe partial int MultiByteToWideChar(uint set, uint flags, byte* from, int length, char* to, int most);
 
     /// <summary>Local groups of this server that may read the folder and nothing more.</summary>
     static List<string> Groups(string path)
@@ -564,13 +596,13 @@ static partial class Setup
 
     // ---- check --------------------------------------------------------------------------------------------------------
 
-    /// <summary>Counts, sends nothing. For the first try before installing, with the rights of the person who runs it.</summary>
     /// <summary>
     /// PowerShell gives "D:\My folder\" to a program as D:\My folder", because \" means a quotation mark there. People get this from the Tab key.
     /// No folder has a quotation mark in its name, so it can only be this.
     /// </summary>
     static string Whole(string typed) { string p = typed.Trim().Trim('"'); return p.Length == 2 && p[1] == ':' ? p + "\\" : p; }
 
+    /// <summary>Counts, sends nothing. For the first try before installing, with the rights of the person who runs it.</summary>
     public static int Check(string[] folders)
     {
         var s = new Settings { Port = 1 };                      // count everything
@@ -579,6 +611,7 @@ static partial class Setup
         foreach (string typed in folders)
         {
             string p = Whole(typed);
+            if (File.Exists(p)) throw new SayException($"{p} je datoteka. Vpiši mapo.");
             if (!Directory.Exists(p)) throw new SayException($"Mape {p} ni. Preveri črkovanje.");
             s.Roots.Add(new("mapa", Path.GetFullPath(p), ""));
         }
@@ -604,6 +637,7 @@ static partial class Setup
     {
         Admin();
         if (Scm.State() == null && !Directory.Exists(Places.Program) && !Directory.Exists(Places.Data)) throw new SayException("SOKOL ni nameščen.");
+        Alone();
         if (!Ask.Yes("Odstranim SOKOLA s tega strežnika? Tvojih datotek se to ne dotakne")) throw new SayException("Nič ni bilo spremenjeno.");
         bool all = Ask.Yes("Izbrišem tudi nastavitve, ključ in dnevnik?");
         Console.WriteLine("Ustavljam in odstranjujem storitev ...");

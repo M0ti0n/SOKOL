@@ -11,13 +11,13 @@ namespace Sokol;
 /// </summary>
 sealed class Web(Settings settings, Folder[] folders)
 {
-    const int MostAtOnce = 32, MostBody = 65536;
+    const int MostAtOnce = 32, MostOpen = 1000, MostBody = 65536, MostSeconds = 10;
     public const int MostItems = 1000;
 
     public readonly int Port = settings.Port;
     public readonly Trouble Trouble = new("Iskanje");
     volatile HttpListener? listener;
-    int busy;
+    int busy, open;                                            // at work now; begun and not yet finished
 
     public void Run()
     {
@@ -37,8 +37,8 @@ sealed class Web(Settings settings, Folder[] folders)
                 while (true)
                 {
                     var c = l.GetContext();
-                    if (Interlocked.Increment(ref busy) > MostAtOnce) { Interlocked.Decrement(ref busy); End(c, 503); continue; }
-                    ThreadPool.UnsafeQueueUserWorkItem(x => { try { Serve(x); } finally { Interlocked.Decrement(ref busy); } }, c, false);
+                    if (Interlocked.Increment(ref open) > MostOpen) { Interlocked.Decrement(ref open); _ = End(c, 503); continue; }
+                    ThreadPool.UnsafeQueueUserWorkItem(x => _ = Serve(x), c, false);
                 }
             }
             catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException)
@@ -60,47 +60,65 @@ sealed class Web(Settings settings, Folder[] folders)
 
     public void Stop() { try { listener?.Abort(); } catch (ObjectDisposedException) { } }
 
-    static void End(HttpListenerContext c, int code, ReadOnlySpan<byte> body = default)
+    static async Task End(HttpListenerContext c, int code, byte[]? body = null)
     {
         try
         {
             c.Response.StatusCode = code;
             c.Response.Headers["Cache-Control"] = "no-store";
             c.Response.Headers["X-Content-Type-Options"] = "nosniff";
-            if (body.Length > 0) c.Response.ContentType = "application/json; charset=utf-8";
-            c.Response.ContentLength64 = body.Length;
-            if (body.Length > 0) c.Response.OutputStream.Write(body);
+            if (body?.Length > 0) c.Response.ContentType = "application/json; charset=utf-8";
+            c.Response.ContentLength64 = body?.Length ?? 0;
+            if (body?.Length > 0) await c.Response.OutputStream.WriteAsync(body);
             c.Response.Close();
         }
         catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException or IOException) { }     // the other side has gone
     }
 
-    void Serve(HttpListenerContext c)
+    /// <summary>
+    /// While a request is still coming in or an answer is going out, nothing waits for it: no thread, and it does not count as one of those that are at work.
+    /// So other programs that send half a request and then nothing do not make the search slower for anybody.
+    /// </summary>
+    async Task Serve(HttpListenerContext c)
     {
         try
         {
             var r = c.Request;
             // Every request of a web page has this header, unless it only reads, and reading (GET) is refused. So a page on the internet cannot ask through somebody's browser.
-            if (r.Headers["Origin"] != null) { End(c, 403); return; }
+            if (r.Headers["Origin"] != null) { await End(c, 403); return; }
             string path = r.Url?.AbsolutePath ?? "";
-            if (path is not ("/api/search" or "/api/state" or "/mcp")) { End(c, 404); return; }
-            if (r.HttpMethod != "POST") { c.Response.Headers["Allow"] = "POST"; End(c, 405); return; }
-            var body = Read(r.InputStream);
-            if (body == null) { End(c, 413); return; }
-            if (path == "/mcp") { var (code, b) = new Mcp(this, r.Headers).Answer(body); End(c, code, b); return; }
-            if (path == "/api/state") { End(c, 200, State()); return; }
-            using var d = JsonDocument.Parse(body);
-            End(c, 200, Search(d.RootElement));
+            if (path is not ("/api/search" or "/api/state" or "/mcp")) { await End(c, 404); return; }
+            if (r.HttpMethod != "POST") { c.Response.Headers["Allow"] = "POST"; await End(c, 405); return; }
+            var body = await Read(r.InputStream, r.ContentLength64).WaitAsync(TimeSpan.FromSeconds(MostSeconds));
+            if (body == null) { await End(c, 413); return; }
+            int code = 503;
+            byte[]? answer = null;
+            try { if (Interlocked.Increment(ref busy) <= MostAtOnce) (code, answer) = Answer(path, r, body); }
+            finally { Interlocked.Decrement(ref busy); }
+            await End(c, code, answer);
         }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { End(c, 400, "{\"error\":\"bad request\"}"u8); }
-        catch (Exception e) when (e is HttpListenerException or IOException or ObjectDisposedException) { End(c, 400); }
-        catch (Exception e) { Log.Info($"Iskanje: nepričakovana napaka: {e.GetType().Name}: {e.Message}"); End(c, 500); }
+        catch (TimeoutException) { try { c.Response.Abort(); } catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException) { } }
+        catch (Exception e) when (e is HttpListenerException or IOException or ObjectDisposedException) { await End(c, 400); }
+        catch (Exception e) { Log.Info($"Iskanje: nepričakovana napaka: {e.GetType().Name}: {e.Message}"); await End(c, 500); }
+        finally { Interlocked.Decrement(ref open); }
     }
 
-    static byte[]? Read(Stream s)
+    (int, byte[]) Answer(string path, HttpListenerRequest r, byte[] body)
     {
-        var b = new byte[MostBody + 1];
-        int n = s.ReadAtLeast(b, b.Length, false);
+        if (path == "/mcp") return new Mcp(this, r.Headers).Answer(body);
+        if (path == "/api/state") return (200, State());
+        try
+        {
+            using var d = JsonDocument.Parse(body);
+            return (200, Search(d.RootElement));
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { return (400, "{\"error\":\"bad request\"}"u8.ToArray()); }
+    }
+
+    static async Task<byte[]?> Read(Stream s, long length)
+    {
+        var b = new byte[(length is >= 0 and <= MostBody ? length : MostBody) + 1];
+        int n = await s.ReadAtLeastAsync(b, b.Length, false);
         return n > MostBody ? null : b[..n];
     }
 

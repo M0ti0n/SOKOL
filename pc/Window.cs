@@ -224,6 +224,9 @@ namespace Sokol.Pc
             list.RetrieveVirtualItem += (s, e) => e.Item = Row(e.ItemIndex);
             list.DoubleClick += (s, e) => Open();
             list.ColumnClick += (s, e) => SortBy((Column)list.Columns[e.Column].Tag);
+            list.ClientSizeChanged += (s, e) => Fit();
+            list.ColumnWidthChanging += (s, e) => { if (!fitting && list.Columns[e.ColumnIndex].Tag == Columns[0] && e.NewWidth < LeastName) { e.Cancel = true; e.NewWidth = LeastName; } };
+            list.ColumnWidthChanged += (s, e) => { if (!fitting && e.ColumnIndex < list.Columns.Count) wanted[(Column)list.Columns[e.ColumnIndex].Tag] = list.Columns[e.ColumnIndex].Width; };
             list.ColumnReordered += (s, e) => BeginInvoke((Action)(() => memory["stolpci"] = GetColumns()));     // afterwards: now the old places still hold
             list.KeyDown += ListKey;
             box.KeyDown += BoxKey;
@@ -240,7 +243,7 @@ namespace Sokol.Pc
             watch.Tick += async (s, e) => await Watch();
             Shown += (s, e) =>
             {
-                Native.Hint(box, "Ime datoteke, številka risbe ali naročila");
+                Native.Hint(box, "Ime, številka risbe ali naročila");
                 Native.Name(box, box.AccessibleName);
                 RememberedTabs();
                 if (memory["streznik"].Length == 0) AskServer(); else Connect(memory["streznik"]);
@@ -348,8 +351,20 @@ namespace Sokol.Pc
             list.EndUpdate();
             list.Invalidate();
             note.Visible = a.Items.Count == 0;
-            note.Text = a.Files == 0 ? (a.Listing ? "SOKOL še dela seznam. Počakaj malo." : "Seznam na strežniku je prazen.") : "Nič ni najdeno. Poskusi z manj besedami.";
+            note.Text = a.Files == 0 ? (a.Listing ? "SOKOL še dela seznam. Počakaj malo." : "Seznam na strežniku je prazen.") : Advice();
             right.Text = (a.Listing ? "Seznam še nastaja: " : "Na seznamu: ") + N(a.Files) + " datotek";
+        }
+
+        /// <summary>What to try when nothing was found; what people get wrong most often.</summary>
+        string Advice()
+        {
+            string s = box.Text.Trim();
+            if (s.IndexOfAny(new[] { '\\', '"' }) < 0)
+            {
+                if (s.IndexOfAny(new[] { '*', '?' }) >= 0) return "Nič ni najdeno. Z zvezdico mora ustrezati celo ime; poskusi brez nje.";
+                if (s.IndexOfAny(new[] { ',', ';', '\n' }) >= 0 || s.IndexOf(" ali ", StringComparison.OrdinalIgnoreCase) >= 0) return "Nič ni najdeno. V imenu morajo biti vse besede. Za vsako številko odpri svoj zavihek (Ctrl+T).";
+            }
+            return "Nič ni najdeno. Poskusi z manj besedami ali samo z začetkom besede.";
         }
 
         static string Key(Found f) { return f.Folder + "\\" + f.Name; }
@@ -586,21 +601,44 @@ namespace Sokol.Pc
             foreach (ColumnHeader h in list.Columns) { var k = (Column)h.Tag; h.Text = k.Title + (k != sort ? "" : down ? "  ▼" : "  ▲"); }
         }
 
+        readonly Dictionary<Column, int> wanted = new Dictionary<Column, int>();     // how wide the person wants them; in a narrow window some are narrower
+        bool fitting;
+        int LeastName { get { return Font.Height * 7; } }      // so that a drawing number can always be read
+
+        /// <summary>In a narrow window first the folder and then the name give room, so that size and date stay in sight. In a wide one they are as before.</summary>
+        void Fit()
+        {
+            if (fitting || list.Columns.Count == 0 || WindowState == FormWindowState.Minimized) return;
+            int over = -list.ClientSize.Width;
+            foreach (ColumnHeader h in list.Columns) over += wanted[(Column)h.Tag];
+            fitting = true;
+            foreach (string code in new[] { "mapa", "ime" })
+                foreach (ColumnHeader h in list.Columns)
+                {
+                    var k = (Column)h.Tag;
+                    if (k.Code != code) continue;
+                    int w = Math.Min(wanted[k], Math.Max(wanted[k] - Math.Max(0, over), Font.Height * (code == "ime" ? 11 : 6)));
+                    over -= wanted[k] - w;
+                    if (h.Width != w) h.Width = w;
+                }
+            fitting = false;
+        }
+
         /// <summary>The columns from left to right with their widths, as "ime:340,mapa:420". Widths are for a screen without scaling.</summary>
         string GetColumns()
         {
             var l = new List<ColumnHeader>();
             foreach (ColumnHeader h in list.Columns) l.Add(h);
             l.Sort((x, y) => x.DisplayIndex.CompareTo(y.DisplayIndex));
-            return string.Join(",", l.ConvertAll(h => ((Column)h.Tag).Code + ":" + (int)Math.Round(h.Width / scale)));
+            return string.Join(",", l.ConvertAll(h => ((Column)h.Tag).Code + ":" + (int)Math.Round((wanted.ContainsKey((Column)h.Tag) ? wanted[(Column)h.Tag] : h.Width) / scale)));
         }
 
         /// <summary>Shows these columns. Anything that is not understood is left out; empty means the usual ones.</summary>
-        void SetColumns(string wanted)
+        void SetColumns(string text)
         {
             var order = new List<Column>();
             var wide = new Dictionary<Column, int>();
-            foreach (string part in wanted.Split(','))
+            foreach (string part in text.Split(','))
             {
                 string[] x = part.Split(':');
                 var k = Array.Find(Columns, y => y.Code == x[0]);
@@ -611,6 +649,7 @@ namespace Sokol.Pc
             }
             if (order.Count == 0) foreach (var k in Columns) if (k.Usual) order.Add(k);
             if (!order.Contains(Columns[0])) order.Insert(0, Columns[0]);
+            fitting = true;
             list.BeginUpdate();
             list.Columns.Clear();
             // In the list itself they are always in the usual order, so the icon stays with the name; only the place on the screen is different.
@@ -620,7 +659,15 @@ namespace Sokol.Pc
                 foreach (ColumnHeader h in list.Columns) if (h.Tag == order[i]) { h.DisplayIndex = i; break; }
             if (sort != null && !order.Contains(sort)) SortBy(null);          // nobody could see why the list is in this order
             ShowArrow();
+            wanted.Clear();
+            foreach (ColumnHeader h in list.Columns)
+            {
+                if (h.Tag == Columns[0] && h.Width < LeastName) h.Width = LeastName;
+                wanted[(Column)h.Tag] = h.Width;
+            }
             list.EndUpdate();
+            fitting = false;
+            Fit();
             list.Invalidate();
         }
 

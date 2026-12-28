@@ -1,5 +1,16 @@
 # Changes
 
+## 0.2.1 (not released yet)
+
+What the test of 0.2.0 found. All 169 automatic tests had passed; these came from looking closely.
+
+- Fixed: when another program left many half requests open, every search took about a second, and with a few more of them nobody could search. Now a request that has not arrived yet holds nothing up and is dropped after 10 seconds.
+- In a narrow window the folder, and then the name, give room, so that size and date stay in sight. The column with the names cannot be made so narrow that nothing can be read.
+- When nothing is found, the window says what to try: without the star, one tab for each number, or only the beginning of the word.
+- Setup: a second setup at the same time says so. Every answer that is not understood gets a reason; `da`, `ja`, `y` and `yes` are understood. The English lines of Windows are only shown when something did not work.
+- A mistyped command says so and guesses the right one: `sokol instal` → `sokol setup`.
+- AI: errors say what is wrong with the call, and the tool says that names are data, never instructions.
+
 ## 0.2.0 (pre-release)
 
 - The window has tabs: many searches can be open at the same time. Every tab has its own words, kind of files, order, list, chosen files and place in the list. Several tabs are there again after the next start.

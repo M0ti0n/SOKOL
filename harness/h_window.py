@@ -2,7 +2,7 @@
 import ctypes, http.server, os, subprocess, threading, time, unittest
 from ctypes import wintypes as w
 
-from ui import CLEAN, MARK, Window, alive, note, shot, t, u, until
+from ui import CLEAN, DPI, MARK, Window, alive, note, shot, t, u, until
 
 ENTER, ESC, DOWN, UP, CTRL, SHIFT, HOME, END = 0x0D, 0x1B, 0x28, 0x26, 0x11, 0x10, 0x24, 0x23
 
@@ -221,7 +221,8 @@ class Novice(Window):
         self.p.wait(10)
         self.open()
         shot(self.main(), "columns-after-new-start")
-        note("columns-after-new-start.png: can a person still see names, or understand how to get them back?")
+        wide = u.SendMessageW(self.part("LISTVIEW"), 0x101D, 0, None)
+        self.assertGreater(wide, 80 * DPI / 96, "a drawing number has no room")
         u.GetWindowRect(self.part("HEADER"), ctypes.byref(r))
         before = set(t.windows(self.p.pid))
         self.mouse(r.left + 200, (r.top + r.bottom) // 2, "right")

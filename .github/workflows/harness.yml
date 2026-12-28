@@ -6,7 +6,7 @@ on:
     inputs:
       release:
         description: "Which published version"
-        default: "v0.2.0"
+        default: "v0.2.1"
       parts:
         description: "Parts, with commas"
         default: "self,ui,window,tabs,monkey,server,commands,ordinary"

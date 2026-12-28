@@ -58,7 +58,10 @@ try
         case "status": return Setup.Status();
         case "check": return Setup.Check(args[1..]);
         case "uninstall": return Setup.Uninstall();
-        default: Console.WriteLine(help); return command.Length == 0 || command is "help" or "--help" or "-h" or "/?" ? 0 : 2;
+        default:
+            if (command.Length > 0 && command is not ("help" or "--help" or "-h" or "/?" or "pomoč"))
+                Console.WriteLine($"Ukaza »{args[0]}« ni." + (Guess(args) is { } meant ? $" Misliš »sokol {meant}«?" : "") + "\n");
+            Console.WriteLine(help); return command.Length == 0 || command is "help" or "--help" or "-h" or "/?" or "pomoč" ? 0 : 2;
     }
 }
 catch (SayException e) { Console.WriteLine(e.Message); return 1; }
@@ -71,4 +74,27 @@ catch (Exception e) when (e is Win32Exception or IOException or UnauthorizedAcce
 finally
 {
     try { Console.OutputEncoding = before; } catch (IOException) { }
+}
+
+// Which command somebody meant: a typing mistake, an English or a Slovenian word for it, or "sokol" typed twice.
+static string? Guess(string[] args)
+{
+    string typed = args[0].TrimStart('-', '/').ToLowerInvariant();
+    if (typed is "sokol" or "sokol.exe" && args.Length > 1) return args[1].ToLowerInvariant() is "setup" or "status" or "check" or "uninstall" ? args[1].ToLowerInvariant() : null;
+    (string, string)[] words = [("setup", "setup"), ("install", "setup"), ("update", "setup"), ("namesti", "setup"), ("posodobi", "setup"), ("nastavitve", "setup"), ("status", "status"), ("stanje", "status"),
+        ("check", "check"), ("preveri", "check"), ("uninstall", "uninstall"), ("remove", "uninstall"), ("odstrani", "uninstall")];
+    var (word, meant) = words.MinBy(x => Far(typed, x.Item1));
+    return Far(typed, word) <= (word.Length > 5 ? 2 : 1) ? meant : null;
+
+    // how many letters are wrong, missing or too many; two that changed places count as two
+    static int Far(string a, string b)
+    {
+        var row = Enumerable.Range(0, b.Length + 1).ToArray();
+        for (int i = 1; i <= a.Length; i++)
+        {
+            int left = row[0]++;
+            for (int j = 1; j <= b.Length; j++) (left, row[j]) = (row[j], Math.Min(Math.Min(row[j], row[j - 1]) + 1, left + (a[i - 1] == b[j - 1] ? 0 : 1)));
+        }
+        return row[b.Length];
+    }
 }

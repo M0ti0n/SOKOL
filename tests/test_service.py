@@ -106,8 +106,15 @@ class Installed(unittest.TestCase):
         """Typed as a person types it. SOVA is there; the service may not read the folder, so the setup offers the right."""
         s = Screen(f'"{self.exe}" setup')
         s.wait("Vklopim iskanje?")
+        s.type("mogoče")
+        s.wait("Vpiši d ali n")
+        s.wait("Vklopim iskanje?")
         s.type("")
         s.wait("[8098]")
+        # somebody starts it once more in another window
+        r = subprocess.run([self.exe, "setup"], stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("že teče v drugem oknu", r.stdout.decode("utf-8"))
         s.type("80")
         s.wait("od 1024 do 65535")
         s.wait("[8098]")
@@ -125,6 +132,10 @@ class Installed(unittest.TestCase):
         s.type(KEY)
         s.wait("vneseno, znakov: " + str(len(KEY)))
         s.wait("Mapa:")
+        for typed, answer in (("", "vsaj eno mapo"), (self.d + "\\2026\\ponudba.pdf", "je datoteka"), ("\\\\streznik\\Narocila", "omrežna pot")):
+            s.type(typed)
+            s.wait(answer)
+            s.wait("Mapa:")
         s.type(TOP + "\\Naročilo")                     # a mistake
         s.wait("Preveri črkovanje")
         s.wait("Mapa:")
@@ -148,6 +159,7 @@ class Installed(unittest.TestCase):
         print("    | " + re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07", "", s.text).replace("\r", "").replace("\n", "\n    | "))
         self.assertNotIn(KEY, s.text)
         self.assertNotIn(KEY[5:12], s.text)
+        self.assertNotIn("processed", s.text)            # what icacls says in the language of Windows
         same(self.sova, self.d, 10)
         self.assertEqual(len(self.sova.files("narocila")), 30)
 

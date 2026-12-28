@@ -72,7 +72,9 @@ class Help(Base):
                 self.assertIn("sokol setup", r[1])
                 if a != [""]:
                     self.assertNotEqual(r[0], 0)
-        note("After a typing mistake the help comes without a sentence such as 'this command does not exist'. Is that clear enough for a beginner?")
+        for a, meant in (("instal", "setup"), ("stauts", "status"), ("namesti", "setup"), ("uninstal", "uninstall")):
+            with self.subTest(typed=a):
+                self.assertIn(f"»{a}« ni. Misliš »sokol {meant}«?", sokol(a)[1])
         self.assertIsNone(service())
 
     def test_inner_commands(self):
@@ -258,7 +260,7 @@ class Novice(Setup):
             s.wait(words)
             s.type(right)
 
-        question("Vklopim iskanje?", ["y", "yes", "mogoče", "1"], "D")
+        question("Vklopim iskanje?", ["mogoče", "1", "da ne"], "D")
         question("Vrata", ["80", "0", "-1", "99999", "osem", "8098,", "80 98"], str(self.port))
         question("Naslov SOVE", ["192.168.1.10", "sova", "www.sova.si", "ftp://sova", "http://sova/stran", "http://", "http://ana:geslo@sova", "http://so va"], "http://127.0.0.1:9")
         question("Ključ iz SOVE", ["geslo", "sova_", "sova_z presledkom", "SOVA_abc", "Bearer sova_abc"], KEY)
@@ -278,6 +280,10 @@ class Novice(Setup):
         show(t)
         understandable(self, t)
         self.assertNotIn(KEY, t)
+        for hint in ("Vpiši d ali n", "vsaj eno mapo", "je omrežna pot", "je datoteka"):
+            with self.subTest(hint=hint):
+                self.assertIn(hint, t)
+        self.assertNotIn("Successfully processed", t)
         self.works()
         with open(DATA + "\\settings.json", encoding="utf-8") as f:
             j = json.load(f)
@@ -294,7 +300,7 @@ class Novice(Setup):
         t = s.plain()
         show(t)
         self.assertTrue(t.rstrip().endswith("Mapa:"), t[-300:])
-        note("After many Enters the question 'Mapa:' only comes again, without a hint. Would a beginner know what to write?")
+        self.assertIn("vsaj eno mapo", t)
         s.raw(b"\x03")
         s.end(20)
         self.nothing()
@@ -361,7 +367,8 @@ class Novice(Setup):
         [x.join() for x in l]
         for r in out:
             understandable(self, r[1])
-        note("two setups at once ended with " + str([r[0] for r in out]))
+        self.assertEqual(sorted(r[0] for r in out), [0, 1])
+        self.assertTrue(any("že teče v drugem oknu" in r[1] for r in out), "the other one says why it stops")
         if self.found("plosca") != 10:
             self.good(sokol("setup", lines=[""] * 7 + ["d", "d"]))
         self.works()

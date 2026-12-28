@@ -144,7 +144,7 @@ Na koncu piše **Nameščeno** in pod tem je stanje.
 Pokaže se na primer:
 
 ```
-SOKOL 0.2.0 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
+SOKOL 0.2.1 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
 Iskanje dela. Naslov za okno SOKOL: STREZNIK
 
 D:\Narocila  (kratko ime: narocila)

@@ -80,6 +80,8 @@ checklist in `NAVODILA.md`. Also not tested: Windows Server 2016 and 2019, Serve
 
 ## Open questions
 
+- Several numbers at once (`1606-10-02, 1607-10-02`, or cells copied from Excel) as "one or the other". Now all words must be in the name, and the window advises one tab for each number.
+- Small writing mistakes (`nosilci` for `nosilec`, y and z changed). Now nothing is found, and the window advises only the beginning of the word.
 - Which version of Windows Server it is.
 - **Files on the computer itself** as a separate choice in the window (wished by the owner, for later).
 - KOS, GNEZDO, DETEL and SOVA can ask SOKOL (`docs/SEARCH.md`); their part is in their own repositories.

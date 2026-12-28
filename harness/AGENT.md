@@ -9,7 +9,7 @@ The owner can give this to any agent, just as it is:
 ```
 Test the app SOKOL. The repository is https://github.com/M0ti0n/SOKOL
 Read harness/AGENT.md first and follow it from beginning to end.
-Test the published version v0.2.0. Only test and report; do not change SOKOL, do not weaken the test cases, and do not publish a release.
+Test the published version v0.2.1. Only test and report; do not change SOKOL, do not weaken the test cases, and do not publish a release.
 At the end give me REPORT.md, written as harness/REPORT_TEMPLATE.md says, and a short summary in simple words.
 ```
 
@@ -72,13 +72,13 @@ python harness/run.py --list
 It shows all parts and cases. First only the self-check (1 minute):
 
 ```powershell
-python harness/run.py --test-computer --release v0.2.0 --parts self
+python harness/run.py --test-computer --release v0.2.1 --parts self
 ```
 
 At the end: `'PASS': 4, 'FAIL': 0`. **If not, stop here**: until the reason is known, nothing that the harness says about the window can be believed. Then everything (about an hour):
 
 ```powershell
-python harness/run.py --test-computer --release v0.2.0
+python harness/run.py --test-computer --release v0.2.1
 ```
 
 At the end it shows where `report.md` and the folder `pictures` are.
@@ -90,7 +90,7 @@ A program for drawings on this computer may open many times: the random person a
 Needs the right to start workflows in the repository. Start the workflow **`harness`** (not `build`): on the page *Actions*, or
 
 ```
-gh workflow run harness.yml -f release=v0.2.0
+gh workflow run harness.yml -f release=v0.2.1
 ```
 
 It runs on Windows Server 2022 and 2025 and publishes nothing. A red result means "a case failed", which is what you are here to find. The report is in the summary of the run, in the log, and with the pictures in the artifact `harness-windows-2022` / `-2025`.
@@ -147,26 +147,23 @@ Several failed cases with the same reason are **one** problem. Before you report
 | **S3** | works, but a person gets stuck or misunderstands | a message does not say what to do |
 | **S4** | looks bad or is inconvenient | a text is cut off in the smallest window |
 
-### What is new in 0.2.0, and what was repaired
+### What was repaired in 0.2.1
 
-**New:** tabs, the title bar in which they lie, and the colors. All of this is in the part `tabs` and in mission M12. Give it the most time.
+The whole harness was run on 0.2.0 on both Windows Servers of GitHub: every case passed, and looking closely still found the points below. They are repaired in 0.2.1, and the cases now check them. If one fails, say in the report that the repair does not work.
 
-**Repaired:** an earlier trial of the harness with 0.1.0 found these. They should pass now. If one fails, say in the report that the repair does not work.
-
-| Case | What was wrong in 0.1.0 |
+| Case | What was wrong in 0.2.0 |
 |---|---|
-| `h_commands.Novice.test_program_is_read_only` | a `sokol.exe` with the property "read-only" could be installed, but not updated or removed |
-| `h_window.Novice.test_strange_words`, `h_server.Finding.test_searches` | a whole path pasted from Explorer found nothing |
-| `h_commands.Check.test_quote_after_a_backslash` | `check "D:\Mapa\"` said that the folder does not exist |
-| `h_ui.Layout.test_every_state` | in the smallest window the hint after `Delete` was cut off |
-| `h_ui.ForEverybody.test_names_for_a_screen_reader` | the search box had no name for some screen readers |
+| `h_server.OtherApps.test_bad_connections` | half requests of a broken program made every search take a second; with a few more of them nobody could search |
+| `h_commands.Novice.test_two_setups_at_once` | the second setup stopped with an English message about a file |
+| `h_commands.Novice.test_wrong_answers`, `h_commands.Novice.test_only_enter` | some questions came again without saying what was wrong |
+| `h_commands.Help.test_wrong_command` | a mistyped command gave only the help |
+| `h_server.Ai.test_an_ai_makes_mistakes`, `h_server.Ai.test_names_are_only_data` | an AI was told the wrong reason, and not that names are only data |
+| `h_window.Usual.test_columns_played_with` and the like | the column with the names could be made so narrow that nothing could be read |
+| pictures `sirina-560.png` to `sirina-1000.png` | in a narrow window size and date were out of sight, and the hint in the search box was cut off |
 
-**Cases that have never been run.** They were written, but not tried on Windows. If one of them fails, look first whether the case itself is wrong:
+`h_monkey` now closes the menu of the title again. Before, the random person could choose *Close* in it (seed 4242), which looked like a crash.
 
-- everything in `h_tabs`, and the clicks on tabs in `h_monkey`
-- the changed `h_ui.ForEverybody.test_names_for_a_screen_reader`, and the four paths in `searches.json`
-- `h_commands.Novice.test_wrong_answers`, `test_window_closed_in_the_middle`, `test_two_setups_at_once`
-- all missions by hand
+**Never done by anybody:** all missions by hand, above all M01, M07, M10 and M12. If you have a Windows computer, they are worth more than another automatic run.
 
 ## 6. Missions by hand
 

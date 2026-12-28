@@ -62,7 +62,11 @@ class Monkey(Window):
                 if self.hit(x, y) in (1, 2):
                     to = r.choice((None, None, None, r.randrange(area.left + 12, max(area.left + 13, area.right - 12))))
                     say(f"tabs {x - area.left} -> {to and to - area.left}")
-                    self.mouse(x, y, r.choice(("", "", "", "right")) if to is None else "", to=to)
+                    button = r.choice(("", "", "", "right")) if to is None else ""
+                    title = self.hit(x, y) == 2
+                    self.mouse(x, y, button, to=to)
+                    if button and title:                              # the menu of Windows: its last line closes the window, and the next click could hit it
+                        self.tap(0x1B)
             elif what < 0.75:
                 say(f"click {x - area.left},{y - area.top}")
                 self.mouse(x, y, r.choice(("", "", "right")))

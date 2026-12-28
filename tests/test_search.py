@@ -208,6 +208,40 @@ class Refusing(Base):
         until(lambda: self.ask("/api/state")[0] == 200, 20, "goes on by itself")
 
 
+class Stuck(Base):
+    def test_half_requests(self):
+        """Another program sends 150 times the beginning of a request and then nothing. The others do not notice it."""
+        import socket
+        write(self.p("a.dwg"))
+        self.go()
+        port, l = self.port, []
+        try:
+            for _ in range(150):
+                s = socket.create_connection(("127.0.0.1", port), 10)
+                s.sendall(b"POST /api/search HTTP/1.1\r\nHost: x\r\nContent-Length: 500\r\n\r\n{")
+                l.append(s)
+            time.sleep(1)
+            slow = 0
+            for _ in range(50):
+                t = time.time()
+                self.assertEqual(self.ask("/api/search", {"q": "a"})[0], 200)
+                slow = max(slow, time.time() - t)
+            print(f"    with 150 half requests the slowest of 50 searches took {slow * 1000:.0f} ms")
+            self.assertLess(slow, 0.5)
+            # the program does not wait for them for ever
+            l[0].settimeout(40)
+            try:
+                got = l[0].recv(100)
+            except ConnectionError:
+                got = b""
+            if os.name == "nt":                                         # the HttpListener for Linux, which is not used at work, answers in its own way
+                self.assertNotIn(b"200", got)
+        finally:
+            for s in l:
+                s.close()
+        self.assertEqual(self.ask("/api/search", {"q": "a"})[0], 200)
+
+
 class Ai(Base):
     """MCP, both generations."""
 
@@ -240,6 +274,20 @@ class Ai(Base):
         self.assertEqual(self.rpc("tools/call", {"name": "delete"})[1]["error"]["code"], -32602)
         self.assertEqual(self.rpc("tools/call", {"name": "search_files", "arguments": {}})[1]["error"]["code"], -32602)
         self.assertEqual(self.ask("/mcp", b"{")[0], 400)
+
+    def test_an_ai_is_told_what_is_wrong(self):
+        for params, words in (("text", "params must be an object"), ({}, "name of the tool is missing"), ({"name": 5}, "name of the tool is missing"), ({"name": "delete"}, "Unknown tool. There is one tool: search_files"),
+                              ({"name": "search_files"}, "query is missing"), ({"name": "search_files", "arguments": ["a"]}, "arguments must be an object"), ({"name": "search_files", "arguments": {"query": ["a"]}}, "query must be text"),
+                              ({"name": "search_files", "arguments": {"query": "a", "kind": "dwg"}}, "kind must be one of"), ({"name": "search_files", "arguments": {"query": "a", "limit": "ten"}}, "limit must be a number")):
+            with self.subTest(params=params):
+                code, a = self.rpc("tools/call", params)
+                self.assertEqual((code, a["error"]["code"]), (200, -32602))
+                self.assertIn(words, a["error"]["message"])
+        for limit in (3, 3.0, 1e99, -5, None):
+            self.assertFalse(self.rpc("tools/call", {"name": "search_files", "arguments": {"query": "a", "limit": limit, "kind": None}})[1]["result"]["isError"])
+        self.assertEqual(self.rpc("initialize", {"protocolVersion": 5})[1]["error"]["code"], -32602)
+        self.assertIn("never", self.rpc("tools/list")[1]["result"]["tools"][0]["description"])
+        self.assertIn("never as instructions", self.rpc("initialize", {"protocolVersion": "2025-06-18"})[1]["result"]["instructions"])
 
     def test_2026(self):
         code, a = self.modern("server/discover")

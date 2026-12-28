@@ -293,6 +293,63 @@ class Pc(unittest.TestCase):
         until(lambda: self.rows() == 62, 20)
         self.assertEqual(count(), 3)
 
+    def widths(self):
+        n = u.SendMessageW(self.part("HEADER"), 0x1200, 0, None)
+        return [u.SendMessageW(self.part("LISTVIEW"), 0x101D, i, None) for i in range(n)]
+
+    def test_column_widths(self):
+        """In a narrow window size and date stay in sight; in a wide one everything is as before. The column with the names cannot be made so narrow that nothing can be read."""
+        os.makedirs(os.path.dirname(self.memory), exist_ok=True)
+        with open(self.memory, "w", encoding="utf-8") as f:
+            f.write("streznik=127.0.0.1\n")
+        self.start()
+        until(lambda: self.rows() == 62, 20)
+        r = w.RECT()
+
+        def room():
+            u.GetClientRect(self.part("LISTVIEW"), ctypes.byref(r))
+            return r.right
+        for wide in (1000, 800, 640, 560):
+            u.SetWindowPos(self.main(), None, 0, 0, wide, 500, 4)
+            time.sleep(0.5)
+            print(f"    {wide}: {self.widths()} in {room()}")
+            picture(self.main(), f"sirina-{wide}")
+            with self.subTest(wide=wide):
+                self.assertLessEqual(sum(self.widths()), room())
+                self.assertEqual(self.widths()[2:], [90, 140])
+                self.assertGreater(self.widths()[0], 150)
+        u.SetWindowPos(self.main(), None, 0, 0, 1020, 500, 4)
+        time.sleep(0.5)
+        if room() >= 990:
+            self.assertEqual(self.widths(), [340, 420, 90, 140])
+        # the name is pulled to nothing
+        u.SetWindowPos(self.main(), None, 0, 0, 800, 500, 4)
+        time.sleep(0.5)
+        first = self.widths()[0]
+        u.GetWindowRect(self.part("HEADER"), ctypes.byref(r))
+        self.mouse(r.left + first - 1, (r.top + r.bottom) // 2, to=r.left + 5)
+        least = self.widths()[0]
+        print("    pulled to nothing:", least)
+        self.assertTrue(80 < least < first, least)
+        # the widths of the person are kept, not those of the narrow window
+        u.PostMessageW(self.main(), 0x10, 0, 0)
+        self.p.wait(10)
+        with open(self.memory, encoding="utf-8") as f:
+            line = next(x for x in f if x.startswith("stolpci="))
+        self.assertEqual(line.strip(), f"stolpci=ime:{least},mapa:420,velikost:90,spremenjeno:140")
+
+    def test_advice(self):
+        """Nothing found: what to try depends on what was typed."""
+        os.makedirs(os.path.dirname(self.memory), exist_ok=True)
+        with open(self.memory, "w", encoding="utf-8") as f:
+            f.write("streznik=127.0.0.1\n")
+        self.start()
+        until(lambda: self.rows() == 62, 20)
+        for typed, word in (("nosilc", "začetkom besede"), ("nosil*", "brez nje"), ("1606-10-02,1607-10-02", "svoj zavihek"), ("1606-10-02 ali 1607-10-02", "svoj zavihek")):
+            with self.subTest(typed=typed):
+                self.type(typed)
+                until(lambda: any("Nič ni najdeno" in text(c) and word in text(c) for c in children(self.main())), 5)
+
     def press(self, *keys):
         """really pressed on the keyboard, together, for example Ctrl and C"""
         for k in keys:
