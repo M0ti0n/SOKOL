@@ -2,10 +2,11 @@
 
 ## What SOKOL is
 
-Two programs:
+Two programs, one of them for two systems:
 
 - **`sokol.exe`**, a Windows service on the server with the files. It keeps a live list of all files and folders in the chosen folders, answers searches, and sends the names of the **drawings** to SOVA.
   It never opens, reads, copies or changes a file.
+- **`sokol`**, the same program for a **Linux server** (64-bit Intel or AMD, systemd). Wished by the owner, first for a test at home.
 - **`sokol-iskanje.exe`**, a window for the computers, like the program "Everything". It asks the service, and opens a file over the network with the rights of the person who uses it.
 
 Each half can be switched off in the setup: only the search, or only SOVA.
@@ -63,6 +64,23 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | `uninstall` run from the installed copy | a running program cannot delete itself. It is moved to `C:\Windows\Temp`, and Windows deletes it at the next restart. Run from the downloaded file nothing remains. |
 | Two commands that `help` does not show | `service` is what Windows starts, `console` is for the tests |
 
+### Only on Linux
+
+| Decision | Why |
+|---|---|
+| One source for both systems | the list, the search and the sending are the same and are tested on both; only `src/Linux.cs` is different |
+| An own account `sokol` that cannot sign in and has no rights; systemd shows it the whole disk only for reading | the same as the account of the service on Windows. The only place where it may write is `/var/log/sokol`. |
+| An account `sokol` that somebody else made is never used | it could belong to a person |
+| The right is an ACL for this account: only "go through" for the folders above, names for the folder itself | on Linux "read a folder" means only its names. A group that already may read is offered too. Files made later take an entry over from their folder, so the service would be allowed to read those; Linux has no way to give new folders the right without that. SOKOL never opens them, and the setup says so. |
+| Everything that was given is taken back when the folder or SOKOL is removed | as on Windows |
+| The program itself answers only addresses of a local network (private ones, and those in the networks of the server) | on Windows a rule of the firewall does this. Many Linux servers have no firewall switched on. With `ufw` switched on, rules for the usual private networks are added too. |
+| `firewalld` is not changed, only the commands are shown | it was not possible to test it |
+| The key for SOVA is not encrypted | Linux has nothing like the encryption of Windows that every server would have. The file can be read only by root and the service. |
+| `fs.inotify.max_user_watches` is raised to 524,288 when it is lower | Linux watches every folder separately. When it is still not enough, the folder is compared every 10 minutes, and `status` says so. |
+| Folders from another computer (NFS, SMB) are refused | Linux gives no notice about changes that others make there |
+| Names that are not valid text are left out | nobody could open such a file with the name that SOKOL would send |
+| A `tar.gz`, no package for apt | one file that works the same everywhere, and it keeps the mark "this is a program" |
+
 ## The tests
 
 | # | Where |
@@ -76,10 +94,13 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | 13 | after every single test of `test_list.py`, and in `test_service.py` |
 | 14 | `measure.py` |
 | search, MCP | `test_search.py` |
+| Linux: setup, service, rights, firewall, update, uninstall | `test_linux.py`, on Ubuntu 24.04 and 26.04 |
 | the window | `test_pc.py`: typing, opening over a share, server away, questions, tabs, hidden files |
 
 **Not tested, because a GitHub runner cannot do it: a restart of the whole server.** The start type, the account and the start without SOVA and without the folder are tested; the restart itself is in the
 checklist in `NAVODILA.md`. Also not tested: Windows Server 2016 and 2019, Server Core, a server in a domain, the window on Windows 10 and 11 (only on Windows Server with a desktop), several screens with different scaling, a real AI at `/mcp`, a real volume with deduplication (only a file with such a tag), and a real SOVA.
+
+**Linux, not tested:** a restart of the computer, other systems than Ubuntu 24.04 and 26.04, a server with a real Samba and the window on another computer, `firewalld`, SELinux, disks with ZFS or Btrfs, 400,000 files.
 
 ## Open questions
 

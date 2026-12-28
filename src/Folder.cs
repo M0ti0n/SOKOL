@@ -30,7 +30,7 @@ readonly record struct Change(Op Op, Node Dir, FileRec File);
 sealed class AwayException(string why) : Exception(why);
 
 /// <summary>
-/// The live list of one chosen folder. A notice from Windows only says WHERE to look: after a short silence that place is compared with the disk.
+/// The live list of one chosen folder. A notice from the system only says WHERE to look: after a short silence that place is compared with the disk.
 /// So it does not matter in which order the notices come, whether one is missing, or what exactly a program did while saving.
 /// One thread owns the list; the sender only reads it, under <see cref="Gate"/>.
 /// </summary>

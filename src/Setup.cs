@@ -207,6 +207,7 @@ static partial class Setup
         if (s.Port == 0) return old;
         string hint = old.Length > 0 ? old : ShareOf(path);
         if (hint.Length == 0) Console.WriteLine("  Ta mapa ni v skupni rabi ali pa tega ne najdem. Vpiši, kako jo odpreš na drugem računalniku, na primer N:\\ ali \\\\streznik\\Narocila");
+        else if (old.Length == 0 && !OperatingSystem.IsWindows() && Linux.Address() is { Length: > 0 } a) Console.WriteLine($"  Če Windows strežnika s tem imenom ne najde, namesto imena vpiši {a}");
         while (true)
         {
             string p = Ask.Line("  Pot do te mape na drugih računalnikih" + (hint.Length == 0 ? " (Enter = je ni)" : ""), hint);
@@ -579,7 +580,7 @@ static partial class Setup
     public static int Status()
     {
         Admin();
-        if (Scm.State() is not { } st) throw new SayException("SOKOL ni nameščen. Namesti ga ukaz »sokol setup«.");
+        if (Scm.State() is not { } st) throw new SayException("SOKOL ni nameščen. Namesti ga ukaz »" + (OperatingSystem.IsWindows() ? "sokol setup" : "sudo ./sokol setup") + "«.");
         if (st.State != 4)
         {
             Console.WriteLine(st.State is 2 or 3 ? "SOKOL se pravkar zaganja ali ustavlja. Poskusi čez pol minute." : OperatingSystem.IsWindows() ? "SOKOL NE TEČE. Po napaki ga Windows sam zažene čez eno minuto. Če se to ne zgodi, zaženi ta ukaz:\n  Start-Service Sokol"

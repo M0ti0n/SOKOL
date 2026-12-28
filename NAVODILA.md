@@ -18,6 +18,8 @@ Skritih datotek in imen, ki se začnejo z `~` ali piko, ni na seznamu.
 
 SOVA dobi samo risbe: DWG, DXF, STEP in STP iz vseh izbranih map, PDF in slike pa **samo iz map `RISBE`**.
 
+Imaš strežnik z Linuxom? Namestitev nanj je v [NAVODILA-LINUX.md](NAVODILA-LINUX.md); okno na računalnikih je isto.
+
 ## Preden začneš
 
 - Potrebuješ 64-bitni **Windows Server 2016 ali novejši** (2016, 2019, 2022, 2025; tudi brez namizja). Različico pokaže ukaz `winver` v meniju Start.

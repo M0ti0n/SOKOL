@@ -97,7 +97,7 @@ jobs:
           (cd packed && sha256sum -c sokol-linux-x64.tar.gz.sha256)
           mkdir out && tar -C out -xzf packed/sokol-linux-x64.tar.gz
           command -v setfacl || sudo apt-get install -y acl
-      - run: sudo -E python3 tests/test_linux.py
+      - run: sudo SOKOL_EXE="$SOKOL_EXE" PYTHONUNBUFFERED=1 python3 tests/test_linux.py
       - run: python3 tests/test_search.py
       - run: python3 tests/test_list.py
 

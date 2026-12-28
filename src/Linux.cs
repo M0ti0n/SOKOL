@@ -59,7 +59,8 @@ static partial class Linux
     /// <summary>Runs until systemd says stop.</summary>
     public static int Serve()
     {
-        if (Environment.GetEnvironmentVariable("INVOCATION_ID") == null) { Console.WriteLine("Ta ukaz uporablja samo systemd. Poskusi: sudo sokol status"); return 1; }
+        // Both words are inherited by everything that a service starts, so the number has to be ours.
+        if (Environment.GetEnvironmentVariable("INVOCATION_ID") == null || Environment.GetEnvironmentVariable("SYSTEMD_EXEC_PID") is { } id && id != Environment.ProcessId.ToString()) { Console.WriteLine("Ta ukaz uporablja samo systemd. Poskusi: sudo sokol status"); return 1; }
         Log.Console = true;                                    // systemd keeps it (journalctl -u sokol)
         using var end = new ManualResetEventSlim();
         using var a = PosixSignalRegistration.Create(PosixSignal.SIGTERM, x => { x.Cancel = true; end.Set(); });
@@ -308,7 +309,7 @@ static partial class Linux
         var ways = new List<(string, Grant)>();
         if (!self && acl) ways.Add(($"Ta ukaz storitvi dovoli samo pot skozi mapo {at}. Kaj je v njej, ne vidi:", new(at, Through)));
         if (group.Length > 0) ways.Add(($"Skupina »{group}« v mapo {at} že sme. Ta ukaz storitev doda v skupino; v mapi se nič ne spremeni:", new(at, group)));
-        if (self && acl) ways.Add(("Ta ukaz storitvi dovoli gledati imena v tej mapi in njenih podmapah. SOKOL datotek nikoli ne odpre:", new(at, "")));
+        if (self && acl) ways.Add(("Ta ukaz storitvi dovoli gledati imena v tej mapi in njenih podmapah. Pri novih datotekah bi storitev smela brati tudi vsebino, a SOKOL datotek nikoli ne odpre:", new(at, "")));
         foreach (var (why, g) in ways)
         {
             Console.WriteLine("  " + why);

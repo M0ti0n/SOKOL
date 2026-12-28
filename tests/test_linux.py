@@ -30,7 +30,7 @@ def sokol(exe, *a, lines=(), code=0):
     t = r.stdout.decode("utf-8") + r.stderr.decode("utf-8")
     show(t)
     assert KEY not in t, "the key is on the screen"
-    assert "Windows" not in t.replace("računalnike", ""), "a word about Windows on Linux"
+    assert "Windows" not in t.replace("Če Windows strežnika", ""), "a word about Windows on Linux"
     assert code is None or r.returncode == code, f"{a} -> {r.returncode}"
     return t
 
@@ -200,7 +200,7 @@ class Installed(unittest.TestCase):
         self.assertEqual(s.end(), 0)
         show(re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", s.text))
         self.assertNotIn(KEY, s.text)
-        self.assertNotIn("Windows", s.text)
+        self.assertNotIn("Windows", s.text.replace("Če Windows strežnika", ""))
         same(self.sova, self.d, 10)
         self.assertEqual(len(self.sova.files("narocila")), 30)
 

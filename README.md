@@ -1,9 +1,9 @@
 # SOKOL
 
-A small Windows service that knows which drawing files exist on a server and tells [SOVA](docs/PROTOCOL.md) their names at once, so that people can search them there as quickly as with the program
+A small service for a Windows or Linux server that knows which drawing files exist on a server and tells [SOVA](docs/PROTOCOL.md) their names at once, so that people can search them there as quickly as with the program
 "Everything". SOKOL ("falcon") also has its own search over all files, with a small window for the computers. On the server it never opens a file.
 
-- **Guide for the person who installs it (Slovenian):** [NAVODILA.md](NAVODILA.md)
+- **Guide for the person who installs it (Slovenian):** [NAVODILA.md](NAVODILA.md), for a Linux server [NAVODILA-LINUX.md](NAVODILA-LINUX.md)
 - **The agreement with SOVA:** [docs/PROTOCOL.md](docs/PROTOCOL.md)
 - **Searching from other apps and AI:** [docs/SEARCH.md](docs/SEARCH.md)
 - **Decisions and open questions:** [docs/PLAN.md](docs/PLAN.md)
@@ -14,18 +14,19 @@ A small Windows service that knows which drawing files exist on a server and tel
 |---|---|
 | `src/Rules.cs` | which names belong on the list |
 | `src/Disk.cs` | everything that touches the disk: listing a folder, asking for one name, recognizing the disk |
-| `src/Folder.cs` | the live list of one chosen folder. A notice from Windows only says where to look; after 2 quiet seconds that place is compared with the disk |
+| `src/Folder.cs` | the live list of one chosen folder. A notice from the system only says where to look; after 2 quiet seconds that place is compared with the disk |
 | `src/Sender.cs` | sends the full list and the changes, repeats, waits |
 | `src/Search.cs` | what somebody typed, comparing it with names, the order of results |
 | `src/Web.cs`, `src/Mcp.cs` | answers on the port for the search, and for AI |
 | `src/App.cs` | threads, status file, log |
 | `src/Settings.cs` | settings, and the encrypted key |
 | `src/Service.cs` | the Windows service, seen from inside and from outside; Event Log |
+| `src/Linux.cs` | what is different on Linux: systemd, the account, rights, the firewall |
 | `src/Setup.cs` | the commands `setup`, `status`, `check`, `uninstall` |
 | `pc/` | the window for the computers: C# with Windows Forms on .NET Framework 4.8. `Ui.cs` letters, pictures and controls, `Popup.cs` menus and small windows, `List.cs` the list, `Tabs.cs` and `Frame.cs` the title bar |
 | `pc/fonts/` | Barlow, under the SIL Open Font License (`OFL.txt`), made smaller |
 
-The service uses .NET 10 and no packages. The result is one `sokol.exe` for 64-bit Windows Server 2016 or newer, with .NET inside.
+The service uses .NET 10 and no packages. The result is one `sokol.exe` for 64-bit Windows Server 2016 or newer, with .NET inside, or one `sokol` for 64-bit Linux with systemd.
 
 ## Building
 
@@ -36,10 +37,14 @@ dotnet publish src -c Release -r win-x64 -o out
 ```
 
 ```
+dotnet publish src -c Release -r linux-x64 -o out-linux
+```
+
+```
 dotnet build pc -c Release -o pcout
 ```
 
-Every push builds and tests in GitHub Actions on Windows Server 2022 and 2025. The `sokol.exe` is attached to the run (artifact `sokol`). Starting the workflow by hand also publishes a release (a pre-release, unless that is switched off there);
+Every push builds and tests in GitHub Actions on Windows Server 2022 and 2025 and on Ubuntu 24.04 and 26.04. The programs are attached to the run (artifacts `sokol` and `sokol-linux`). Starting the workflow by hand also publishes a release (a pre-release, unless that is switched off there);
 see `CLAUDE.md` before doing that.
 
 ## Testing
@@ -52,6 +57,7 @@ The tests need only Python 3.12 or newer.
 | `python tests/test_search.py` | the search and MCP |
 | `python tests/test_pc.py` | the window; needs a desktop and an administrator, makes a share and changes the window's settings |
 | `python tests/test_service.py` | setup, service, update, uninstall. Needs an administrator. **Never run it on a server where SOKOL is really used.** |
+| `sudo python3 tests/test_linux.py` | the same on Linux with systemd. **Never run it on a server where SOKOL is really used.** |
 | `python tests/measure.py` | 200,000 drawings: time, memory, processor |
 
 `SOKOL_EXE` is the program to test. The random work prints its `SOKOL_SEED`; set it to repeat the same work, and `SOKOL_MINUTES` for its length. `SOKOL_QUICK=10` makes the program's waiting times ten

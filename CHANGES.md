@@ -16,6 +16,12 @@ New: files that nobody wants to see are not shown.
 - The line at the bottom says how many are hidden, and one click shows them. Nothing is deleted, and SOVA, other apps and AI get the same as before.
 - For other apps: `hide` and `hidden` in `/api/search` (`docs/SEARCH.md`). The new window also works with an older server, and an older window with the new server.
 
+New: the server program also runs on Linux (`sokol-linux-x64.tar.gz`, 64-bit Intel or AMD, with systemd). Tested on Ubuntu 24.04 and 26.04.
+
+- The same commands `check`, `setup`, `status` and `uninstall`, the same search, AI and SOVA. The guide is `NAVODILA-LINUX.md`.
+- It runs with an own account that may only see names, answers only addresses of the local network, and starts with the computer.
+- The window for searching is still only for Windows; it works with both servers.
+
 What the test of 0.2.0 found. All 169 automatic tests had passed; these came from looking closely.
 
 - Fixed: when another program left many half requests open, every search took about a second, and with a few more of them nobody could search. Now a request that has not arrived yet holds nothing up and is dropped after 10 seconds.
