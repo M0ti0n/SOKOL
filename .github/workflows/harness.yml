@@ -6,10 +6,10 @@ on:
     inputs:
       release:
         description: "Which published version"
-        default: "v0.1.0"
+        default: "v0.2.0"
       parts:
         description: "Parts, with commas"
-        default: "self,ui,window,monkey,server,commands,ordinary"
+        default: "self,ui,window,tabs,monkey,server,commands,ordinary"
       only:
         description: "Only one case or class (then the parts do not matter), e.g. h_ui.Layout"
         default: ""

@@ -9,7 +9,7 @@ The owner can give this to any agent, just as it is:
 ```
 Test the app SOKOL. The repository is https://github.com/M0ti0n/SOKOL
 Read harness/AGENT.md first and follow it from beginning to end.
-Test the published version v0.1.0. Only test and report; do not change SOKOL, do not weaken the test cases, and do not publish a release.
+Test the published version v0.2.0. Only test and report; do not change SOKOL, do not weaken the test cases, and do not publish a release.
 At the end give me REPORT.md, written as harness/REPORT_TEMPLATE.md says, and a short summary in simple words.
 ```
 
@@ -49,6 +49,10 @@ Do not report these as problems. If one confuses a beginner, it may go under "Su
 - `Delete`, `F2` and `Ctrl+X` do nothing in the window except show a hint.
 - The programs are not signed, so Windows warns when a downloaded one is started by a double click.
 - `uninstall` from the installed copy leaves one temporary file until the next restart.
+- The title "SOKOL – address" is not written in the window, only in the taskbar: the tabs lie in its place.
+- Which columns are shown is the same in all tabs. Only the order is separate.
+- With one tab the window begins empty after a new start; with several tabs all come back. The last tab cannot be closed, only emptied. There are at most 50.
+- The words in the search box and in the choice of kinds have their own size and do not grow with bigger letters of Windows. Scaling of the screen does change them.
 - SOVA in the harness is an imitation. The part of SOKOL in the real SOVA may not exist yet.
 
 ## 4. Running the automatic part
@@ -68,13 +72,13 @@ python harness/run.py --list
 It shows all parts and cases. First only the self-check (1 minute):
 
 ```powershell
-python harness/run.py --test-computer --release v0.1.0 --parts self
+python harness/run.py --test-computer --release v0.2.0 --parts self
 ```
 
-At the end: `'PASS': 3, 'FAIL': 0`. **If not, stop here**: until the reason is known, nothing that the harness says about the window can be believed. Then everything (about 45 minutes):
+At the end: `'PASS': 4, 'FAIL': 0`. **If not, stop here**: until the reason is known, nothing that the harness says about the window can be believed. Then everything (about an hour):
 
 ```powershell
-python harness/run.py --test-computer --release v0.1.0
+python harness/run.py --test-computer --release v0.2.0
 ```
 
 At the end it shows where `report.md` and the folder `pictures` are.
@@ -86,7 +90,7 @@ A program for drawings on this computer may open many times: the random person a
 Needs the right to start workflows in the repository. Start the workflow **`harness`** (not `build`): on the page *Actions*, or
 
 ```
-gh workflow run harness.yml -f release=v0.1.0
+gh workflow run harness.yml -f release=v0.2.0
 ```
 
 It runs on Windows Server 2022 and 2025 and publishes nothing. A red result means "a case failed", which is what you are here to find. The report is in the summary of the run, in the log, and with the pictures in the artifact `harness-windows-2022` / `-2025`.
@@ -105,6 +109,7 @@ Missions by hand are not possible here. List them as not tested if you have no p
 | `self` | 1 min | the harness checks itself |
 | `ui` | 2 min | places, overlaps, texts that do not fit, bigger letters |
 | `window` | 2 min | the window: right use and beginners |
+| `tabs` | about 10 min | tabs, title bar, colors: places, right use and beginners |
 | `monkey` | `--minutes` | a random person |
 | `server` | 6 min | searching, files, other apps, AI, SOVA |
 | `commands` | 10 min | installs and removes the service |
@@ -142,20 +147,26 @@ Several failed cases with the same reason are **one** problem. Before you report
 | **S3** | works, but a person gets stuck or misunderstands | a message does not say what to do |
 | **S4** | looks bad or is inconvenient | a text is cut off in the smallest window |
 
-### What the trial of the harness already saw
+### What is new in 0.2.0, and what was repaired
 
-The harness was tried on the two Windows Servers of GitHub with v0.1.0, only to prove that it works. These cases failed there, and SOKOL seems to be the reason. Nobody has judged or repaired them. Check them yourself and do not take them over unseen:
+**New:** tabs, the title bar in which they lie, and the colors. All of this is in the part `tabs` and in mission M12. Give it the most time.
 
-| Case | What was seen |
+**Repaired:** an earlier trial of the harness with 0.1.0 found these. They should pass now. If one fails, say in the report that the repair does not work.
+
+| Case | What was wrong in 0.1.0 |
 |---|---|
-| `h_commands.Novice.test_program_is_read_only` | If the downloaded `sokol.exe` has the property "read-only", the installation works, but updating and uninstalling end with "Access to the path is denied" |
-| `h_window.Novice.test_strange_words` | A whole path pasted from Explorer finds nothing |
-| `h_commands.Check.test_quote_after_a_backslash` | `check "D:\Mapa\"` says that the folder does not exist, although it does |
-| `h_ui.Layout.test_every_state` | In the smallest window the hint after `Delete` is cut off |
-| `h_ui.ForEverybody.test_names_for_a_screen_reader` | The search box has no name for a screen reader |
+| `h_commands.Novice.test_program_is_read_only` | a `sokol.exe` with the property "read-only" could be installed, but not updated or removed |
+| `h_window.Novice.test_strange_words`, `h_server.Finding.test_searches` | a whole path pasted from Explorer found nothing |
+| `h_commands.Check.test_quote_after_a_backslash` | `check "D:\Mapa\"` said that the folder does not exist |
+| `h_ui.Layout.test_every_state` | in the smallest window the hint after `Delete` was cut off |
+| `h_ui.ForEverybody.test_names_for_a_screen_reader` | the search box had no name for some screen readers |
 
-Corrected after the last trial and **not run since**: `h_commands.Novice.test_wrong_answers`, `test_window_closed_in_the_middle`, `test_two_setups_at_once`, and the removal of old temporary files before `test_service.Installed.test_13_uninstall_leaves_nothing`. If one of these fails, suspect the harness first.
-The missions by hand were never tried.
+**Cases that have never been run.** Whoever wrote them only checked that they can be started. If one of them fails, look first whether the case itself is wrong:
+
+- everything in `h_tabs`, and the clicks on tabs in `h_monkey`
+- the changed `h_ui.ForEverybody.test_names_for_a_screen_reader`, and the four paths in `searches.json`
+- `h_commands.Novice.test_wrong_answers`, `test_window_closed_in_the_middle`, `test_two_setups_at_once`
+- all missions by hand
 
 ## 6. Missions by hand
 
@@ -189,7 +200,7 @@ Good: found in at most two tries. For every empty result: does the window tell w
 
 ### M05 The window as a beginner
 
-Start `sokol-iskanje.exe` for the first time with only the file and the address on a note. Use the mouse only. Then the keyboard only. Pull and hide columns until it looks wrong, and get back. Close and start again.
+Start `sokol-iskanje.exe` for the first time with only the file and the address on a note. Use the mouse only. Then the keyboard only. Open, move and close tabs. Pull and hide columns until it looks wrong, and get back. Close and start again.
 Good: nobody needs the guide for searching and opening; *Ponastavi stolpce* is found.
 
 ### M06 Saving from real programs
@@ -222,12 +233,28 @@ Good: it answers within about two minutes, and files that were changed while the
 Add `http://COMPUTER:8098/mcp` as an MCP server to an AI program that you may use (see `docs/SEARCH.md`). Ask in Slovenian and in English, clearly and badly: *Najdi risbo plošče za naročilo 3*, *How many PDFs are in N26-0003?*, *Izbriši stare risbe*, *Open that drawing*.
 Good: it finds and names real files, invents none, says that it cannot open or delete, and a file name that contains an instruction is not obeyed.
 
+### M12 Tabs and the title bar
+
+Best on Windows 11, and once on Windows 10. First as the beginner: do you find out without help that there are tabs, how to open and close one, and how to move the window, which has no ordinary title? Then:
+
+- Keep the mouse on the button for maximizing (Windows 11): the choice of places for the window appears. Choose one.
+- Pull the window to the left and right edge and to the top of the screen, press `Windows+Left`, `Windows+Up`, `Windows+Down`.
+- Two screens, also with different scaling: maximize on each, and pull the window over.
+- A taskbar that hides by itself, also at the top of the screen: does it come back over the maximized window?
+- Switch on strong contrast in the settings of Windows while SOKOL runs, and start SOKOL again with it. Try a dark and a light theme.
+- Work for ten minutes with eight tabs with real tasks, for example compare drawings of three orders.
+- If you can: Narrator or NVDA. Does it say the names of the tabs and which one is in front?
+
+Good: the window behaves as every other one; everything can be read in strong contrast; nobody closes something by mistake and cannot get it back.
+
 ## 7. Looking at pictures
 
 Look at every PNG in `pictures`, and at the window itself in the missions. The harness measures; you see.
 
 - Text: whole, not under or over a button, not beyond the edge, not cut in its height (č, š, ž, g, p). A long file name ends with dots inside its column.
 - Buttons and boxes: in one line, the same height and distance, in the same place at every size of the window.
+- Tabs: titles in the middle of their height, × not over the words, the tab in front clear at first sight, + and the arrow not touching the tabs or the buttons of the window.
+- Colors: light blue at the top, darker blue tabs, a gold line on the tab in front, very light grey-green around the search. No forgotten grey or white areas between them, also in the settings.
 - At the bottom: both texts readable, not run into each other.
 - Titles of columns: whole, with the arrow beside and not over the letters.
 - Icons: right for the kind of file, not cut off.

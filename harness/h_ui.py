@@ -273,9 +273,11 @@ class ForEverybody(Window):
         """Every control that can be used has a name, so that a screen reader can say it."""
         self.open()
         for x in tree(self.main()):
-            if x["type"] in ("Edit", "ComboBox", "Button", "DataGrid", "List", "Table") and x["box"] and not x["off"]:
+            if x["type"] in ("ComboBox", "Button", "DataGrid", "List", "Table") and x["box"] and not x["off"]:
                 with self.subTest(control=x["type"], place=x["box"]):
                     self.assertTrue(x["name"].strip())
+        old, new = self.names(self.part("EDIT"))                        # the reader above gives the typed text as the name of a box, so this one is asked in the way of a real screen reader
+        self.assertEqual((old, new), ("Išči", "Išči"))
 
     def test_tab_key(self):
         """The Tab key goes through box, kinds, settings and list, comes back to the box, and nothing is left out."""

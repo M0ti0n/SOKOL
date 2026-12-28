@@ -103,7 +103,7 @@ class Novice(Window):
                 time.sleep(0.7)
                 self.ok(name)
                 print(f"    {name}: {self.rows()} found")
-                if name in ("a whole path from Explorer", "the same in quotation marks", "a tab from Excel"):
+                if name in ("a whole path from Explorer", "the same in quotation marks", "a tab from Excel"):       # paths since version 0.2.0
                     self.assertGreater(self.rows(), 0, "somebody who pastes this expects to find it")
                 if name in ("a long dash", "zero width", "two lines from Excel") and self.rows() == 0:
                     note(f"{name} finds nothing. Would a person understand why?")

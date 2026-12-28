@@ -50,13 +50,19 @@ class Monkey(Window):
                 say(f"key {k:#x}")
                 self.tap(k, r.choice((1, 1, 1, 5)))
             elif what < 0.45:
-                k = r.choice((ord("A"), ord("C"), ord("V"), ord("X"), ord("Z"), ord("F"), 0x24, 0x23))
+                k = r.choice((ord("A"), ord("C"), ord("V"), ord("X"), ord("Z"), ord("F"), 0x24, 0x23, ord("T"), ord("T"), ord("W"), 0x09, 0x09, ord("1"), ord("3"), ord("9")))
                 say(f"Ctrl+{k:#x}")
                 self.press(0x11, k)
             elif what < 0.55:
                 s = r.choice(words)
                 say(f"types {s[:20]}")
                 self.type(s)
+            elif what < 0.62 and self.has_tabs():                     # in the row of tabs, but not on the three buttons of the window
+                y = area.top + r.randrange(8, 30)
+                if self.hit(x, y) in (1, 2):
+                    to = r.choice((None, None, None, r.randrange(area.left + 12, max(area.left + 13, area.right - 12))))
+                    say(f"tabs {x - area.left} -> {to and to - area.left}")
+                    self.mouse(x, y, r.choice(("", "", "", "right")) if to is None else "", to=to)
             elif what < 0.75:
                 say(f"click {x - area.left},{y - area.top}")
                 self.mouse(x, y, r.choice(("", "", "right")))
@@ -80,7 +86,7 @@ class Monkey(Window):
                 self.tap(0x1B, 3)
                 time.sleep(0.4)
                 if not self.dialog() and not u.IsIconic(m):
-                    bad = layout(m, headers=False)
+                    bad = layout(m, headers=False) + self.tab_mistakes()
                     looks += 1
                     if bad:
                         shot(m, f"monkey-{steps}")
@@ -91,7 +97,10 @@ class Monkey(Window):
             self.assertTrue(f.lower().startswith(self.share.lower()), f)
         self.close_all()
         self.p.wait(10)
-        self.open()
+        self.start()                                                  # not open(): the tabs of the random person come back, so the list can be any
+        time.sleep(4)
+        self.assertTrue(alive(self.main()), "does not start any more")
+        self.assertEqual(self.tab_mistakes(), [])
         note("after the random person the window starts again; see monkey-afterwards.png")
         shot(self.main(), "monkey-afterwards")
 

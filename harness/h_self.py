@@ -2,7 +2,7 @@
 import os, subprocess, time, unittest
 
 from common import CLEAN, HERE, picture_of_files
-from ui import layout, shot, t, tree, until
+from ui import layout, row_mistakes, shot, t, tree, until
 
 
 class Checks(unittest.TestCase):
@@ -26,6 +26,24 @@ class Checks(unittest.TestCase):
                             ("text cut off", ("does not fit into its place", "To besedilo")), ("half outside", ("outside the window", "Zunaj"))):
             with self.subTest(mistake=what):
                 self.assertTrue(any(all(x in b for x in words) for b in bad), bad)
+
+    def test_finds_planted_mistakes_in_tabs(self):
+        """A row of tabs, only as numbers: a good one gives no alarm, and each of eight planted mistakes is found."""
+        good = {"row": (0, 0, 800, 32), "tabs": [("a", (32, 5, 144, 32), False), ("b", (144, 5, 256, 32), True), ("c", (0, 0, 0, 0), False)],
+                "buttons": {"Nov zavihek": (256, 5, 288, 32), "Vsi zavihki": (288, 5, 320, 32)}, "places": {3: (0, 31), 1: (32, 319), 2: (320, 655), 8: (656, 703), 9: (704, 751), 20: (752, 799)}, "need": 60}
+        self.assertEqual(row_mistakes(**good), [])
+        a, b, c = good["tabs"]
+        for what, change, words in (
+                ("one tab over another", {"tabs": [a, ("b", (130, 5, 256, 32), True), c]}, "over each other"),
+                ("a tab over +", {"tabs": [a, ("b", (144, 5, 270, 32), True), c]}, "over each other"),
+                ("the one in front has no place", {"tabs": [a, ("b", (144, 5, 256, 32), False), ("c", (0, 0, 0, 0), True)]}, "in front"),
+                ("a tab under the button", {"tabs": [a, ("b", (144, 5, 700, 32), True)], "buttons": {}}, "under the buttons"),
+                ("nothing to hold", {"places": {**good["places"], 2: (320, 325)}}, "free place"),
+                ("no button for closing", {"places": {k: v for k, v in good["places"].items() if k != 20}}, "close is missing"),
+                ("too narrow", {"tabs": [("a", (32, 5, 90, 32), True)], "buttons": {}}, "cannot be read"),
+                ("no arrow", {"buttons": {"Nov zavihek": (256, 5, 288, 32)}}, "no arrow")):
+            with self.subTest(mistake=what):
+                self.assertTrue(any(words in x for x in row_mistakes(**{**good, **change})), row_mistakes(**{**good, **change}))
 
     def test_is_silent_about_a_good_window(self):
         """A window that is in order: nothing is reported."""

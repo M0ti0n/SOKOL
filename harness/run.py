@@ -1,7 +1,7 @@
 """Runs the harness and writes a report. Read AGENT.md first.
 
-    python harness/run.py --test-computer --release v0.1.0
-    python harness/run.py --test-computer --release v0.1.0 --only h_ui.Layout.test_menus
+    python harness/run.py --test-computer --release v0.2.0
+    python harness/run.py --test-computer --release v0.2.0 --only h_ui.Layout.test_menus
     python harness/run.py --list
 """
 import argparse, ast, contextlib, datetime, glob, hashlib, json, os, platform, random, re, shutil, subprocess, sys, threading, time, unittest, urllib.request, zipfile
@@ -13,6 +13,7 @@ PARTS = {
     "self": (["h_self"], 5, "the harness checks itself; always first"),
     "ui": (["h_ui"], 30, "positions, overlaps, texts that do not fit, menus, bigger letters"),
     "window": (["h_window"], 30, "the window: usual use and beginners"),
+    "tabs": (["h_tabs"], 40, "tabs and the title bar: places, colors, usual use and beginners"),
     "monkey": (["h_monkey"], 20, "the window: a random person"),
     "server": (["h_server"], 40, "searching, work with files, other apps, AI, SOVA, endurance"),
     "commands": (["h_commands"], 60, "check, setup, status, uninstall; INSTALLS AND REMOVES THE SERVICE"),
@@ -209,7 +210,7 @@ def report(out, results, facts):
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument("--test-computer", action="store_true", help="yes, this computer is only for testing: SOKOL may be installed and removed, keyboard and mouse are used")
-    a.add_argument("--release", help="download this published version, for example v0.1.0")
+    a.add_argument("--release", help="download this published version, for example v0.2.0")
     a.add_argument("--sokol", help="or: path of sokol.exe")
     a.add_argument("--window", help="and the path of sokol-iskanje.exe")
     a.add_argument("--parts", default=",".join(PARTS), help="only these parts, with commas: " + ", ".join(PARTS))
@@ -249,7 +250,7 @@ def main():
         exe, pc = os.path.abspath(o.sokol), os.path.abspath(o.window)
         how = f'--sokol "{exe}" --window "{pc}"'
     else:
-        stop("Say which programs to test: --release v0.1.0, or --sokol and --window with their paths.")
+        stop("Say which programs to test: --release v0.2.0, or --sokol and --window with their paths.")
     out = os.path.abspath(o.out or os.path.join(HERE, "out", datetime.datetime.now().strftime("%Y-%m-%d_%H-%M-%S")))
     os.makedirs(out, exist_ok=True)
     seed = o.seed if o.seed is not None else random.randrange(10**6)

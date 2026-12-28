@@ -1,5 +1,5 @@
 """What the harness scripts share: driving the window like a person, taking pictures, and measuring whether everything is where it should be."""
-import base64, contextlib, ctypes, io, json, os, subprocess, sys, time, unittest
+import base64, contextlib, ctypes, io, json, os, struct, subprocess, sys, time, unittest, zlib
 from ctypes import wintypes as w
 
 from common import CLEAN, HERE, OUT, note, until      # noqa: F401
@@ -31,6 +31,20 @@ def shot(h, name):
         f.write(base64.b64decode(b.getvalue().split()[2]))
     if os.environ.get("GITHUB_ACTIONS"):
         print(b.getvalue().strip(), flush=True)
+
+
+def pixels(name):
+    """the colors of a picture that shot() has made: rows of (red, green, blue)"""
+    with open(os.path.join(OUT, "pictures", name + ".png"), "rb") as f:
+        b = f.read()
+    wide, at, data = struct.unpack(">I", b[16:20])[0], 8, b""
+    while at < len(b):
+        n = struct.unpack(">I", b[at:at + 4])[0]
+        if b[at + 4:at + 8] == b"IDAT":
+            data += b[at + 8:at + 8 + n]
+        at += n + 12
+    data, line = zlib.decompress(data), wide * 3 + 1
+    return [[tuple(data[i:i + 3]) for i in range(y + 1, y + line, 3)] for y in range(0, len(data), line)]
 
 
 def screen(name):
@@ -131,6 +145,43 @@ def layout(h, headers=True):
     return bad
 
 
+def row_mistakes(row, tabs, buttons, places, need):
+    """All mistakes in the row of tabs, in words.
+
+    row: its box; tabs: [(name, box, in front?)], a box of zeros has no place now; buttons: {name: box};
+    places: {what Windows is told: (first x, last x)} with 2 free place, 8 minimize, 9 maximize, 20 close; need: width of the shortest title that must be readable"""
+    bad = []
+    here = [(n, b) for n, b, _ in tabs if b[2]]
+    for x, what in ((8, "minimize"), (9, "maximize"), (20, "close")):
+        if x not in places or places[x][1] - places[x][0] < (row[3] - row[1]) * 0.8:
+            bad.append(f"the button {what} is missing or too narrow: {places.get(x)}")
+    if all(x in places for x in (8, 9, 20)):
+        if not places[8][1] < places[9][0] <= places[9][1] < places[20][0]:
+            bad.append(f"the buttons of the window are not in their order: {places}")
+        if row[2] - places[20][1] > 4:
+            bad.append("the button for closing is not in the corner")
+        for n, b in here + list(buttons.items()):
+            if b[2] > places[8][0]:
+                bad.append(f"»{n[:30]}« {b} lies under the buttons of the window, which begin at {places[8][0]}")
+    if 2 not in places or places[2][1] - places[2][0] < 20:
+        bad.append("no free place to take hold of the window")
+    if sum(on for _, _, on in tabs) != 1 or not next((b[2] for _, b, on in tabs if on), 0):
+        bad.append("the tab in front cannot be seen")
+    everything = here + list(buttons.items())
+    for i, (n, b) in enumerate(everything):
+        if not inside(b, row):
+            bad.append(f"»{n[:30]}« {b} is outside the row {row}")
+        for m, c in everything[i + 1:]:
+            if overlap(b, c):
+                bad.append(f"»{n[:30]}« {b} and »{m[:30]}« {c} lie over each other")
+    for n, b in here:
+        if b[2] - b[0] < need + (b[3] - b[1]) * 0.9:                   # the place for the × and the edge
+            bad.append(f"»{n[:30]}« is so narrow ({b[2] - b[0]}) that an order number cannot be read")
+    if len(here) < len(tabs) and "Vsi zavihki" not in buttons:
+        bad.append("not all tabs have a place, and there is no arrow that shows all")
+    return bad
+
+
 def alive(h, ms=3000):
     """does the window answer (or does Windows write "Not responding")"""
     r = ctypes.c_size_t()
@@ -225,6 +276,26 @@ class Window(Driver):
             u.keybd_event(key, 0, 1 if key in (0x26, 0x28) else 0, 0)
             u.keybd_event(key, 0, 3 if key in (0x26, 0x28) else 2, 0)
             time.sleep(0.02)
+
+    def has_tabs(self):
+        return any(t.text(c) == "Zavihki" for c in t.children(self.main()))
+
+    def hit(self, x, y):
+        """what Windows is told about this place of the screen: 1 inside, 2 title, 3 icon, 8 minimize, 9 maximize, 20 close, 10 to 17 the edges"""
+        return u.SendMessageW(self.main(), 0x84, 0, ctypes.c_void_p((y & 0xFFFF) << 16 | (x & 0xFFFF)))
+
+    def tab_mistakes(self):
+        """everything that is wrong with the row of tabs now (nothing in version 0.1.0, which has none)"""
+        if not self.has_tabs():
+            return []
+        r = w.RECT()
+        u.GetWindowRect(next(c for c in t.children(self.main()) if t.text(c) == "Zavihki"), ctypes.byref(r))
+        tabs, buttons = self.row_of_tabs()
+        places = {}
+        for x in range(r.left, r.right):
+            k = self.hit(x, (r.top + r.bottom) // 2)
+            places[k] = (places.get(k, (x,))[0], x)
+        return row_mistakes((r.left, r.top, r.right, r.bottom), tabs, buttons, places, measure("N26-0001")[0])
 
     def broken(self):
         """the window in which Windows or .NET tells that the program has crashed, or None"""

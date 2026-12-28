@@ -8,6 +8,7 @@ Every function of SOKOL has cases for the **intended use** and for **beginners a
 | Check | Case |
 |---|---|
 | planted mistakes in a window are found | `h_self.Checks.test_finds_planted_mistakes` |
+| planted mistakes in a row of tabs are found | `h_self.Checks.test_finds_planted_mistakes_in_tabs` |
 | a good window gives no alarm | `h_self.Checks.test_is_silent_about_a_good_window` |
 | a changed file is noticed | `h_self.Checks.test_notices_changed_files` |
 
@@ -56,6 +57,18 @@ Every function of SOKOL has cases for the **intended use** and for **beginners a
 | server away and back | part `ordinary` (`test_pc.py`) | `h_window.Novice.test_server_away_while_working` |
 | anything at random | | `h_monkey.Monkey.test_random_person` |
 
+## Tabs and the title bar (since version 0.2.0)
+
+| Function | Intended use | Beginners and misuse |
+|---|---|---|
+| each tab keeps its own words, list and choice | `h_tabs.Usual.test_a_day_with_tabs`, part `ordinary` (`test_pc.py`) | `h_tabs.Novice.test_impatient`, M12 |
+| open, close, bring back | part `ordinary` (`test_pc.py`) | `h_tabs.Novice.test_closes_too_much`, `h_tabs.Novice.test_wrong_tab_closed`, `h_tabs.Novice.test_a_key_is_held`, `h_tabs.Novice.test_too_many` |
+| move a tab | part `ordinary` (`test_pc.py`) | `h_tabs.Novice.test_drags_everywhere` |
+| new files show up in a tab that was not in front | `h_tabs.Usual.test_news_in_another_tab` | `h_tabs.Novice.test_server_away` |
+| the tabs are there again after a new start | `h_tabs.Usual.test_after_a_new_start` | `h_tabs.Novice.test_strange_searches_in_tabs`, part `ordinary` (`test_pc.py`) |
+| move, maximize, minimize, close the window; its menu | `h_tabs.Usual.test_the_window_is_moved`, part `ordinary` (`test_pc.py`) | `h_tabs.Novice.test_double_clicks_on_a_tab`, M12 |
+| placing windows in Windows 11, two screens, strong contrast | M12 | M12 |
+
 ## Text and buttons stay in their place
 
 | What | Case |
@@ -73,6 +86,10 @@ Every function of SOKOL has cases for the **intended use** and for **beginners a
 | bigger letters in Windows | `h_ui.BigLetters.test_125_percent`, `h_ui.BigLetters.test_150_percent`, `h_ui.BigLetters.test_200_percent` |
 | another scaling of the screen | M09 |
 | screen reader and Tab key | `h_ui.ForEverybody.test_names_for_a_screen_reader`, `h_ui.ForEverybody.test_tab_key` |
+| tabs, + and arrow never over each other or under the buttons of the window, with 1, 3 and 12 tabs at seven sizes | `h_tabs.Places.test_every_size` |
+| the same with bigger letters | `h_tabs.Places.test_big_letters` |
+| menu of a tab, menu with 50 tabs | `h_tabs.Places.test_menus` |
+| colors: words can be read, the tab in front is clear | `h_tabs.Places.test_colors` |
 | while somebody plays with it | `h_monkey.Monkey.test_random_person` |
 
 ## Other apps
