@@ -156,7 +156,7 @@ namespace Sokol.Pc
             Func<int, int> px = n => (int)(n * scale);
             StartPosition = FormStartPosition.CenterScreen;
             Size = new Size(px(1040), px(640));
-            MinimumSize = new Size(px(560), px(320));
+            MinimumSize = new Size(Math.Max(px(560), row.Least(Font.Height) + px(24)), px(320));       // with bigger letters the title bar needs more room
             using (var s = typeof(Window).Assembly.GetManifestResourceStream("sokol.ico")) if (s != null) Icon = new Icon(s);
             row.Picture = new Icon(Icon, SystemInformation.SmallIconSize);
 

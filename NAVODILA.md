@@ -180,6 +180,7 @@ Samo tipkaj. Brez besed pokaže datoteke, ki so bile zadnje spremenjene.
 | `"peskalni stroj"` | besedi skupaj |
 | `nosilec !stari` | `nosilec`, a brez `stari` |
 | `*.xlsx` | vse z imenom, ki se tako konča |
+| `\\STREZNIK\Narocila\2026\…` | prilepljena cela pot, na primer iz pošte: točno to datoteko ali mapo |
 
 Z izbirnikom desno omejiš iskanje na mape, DWG, STEP, PDF in drugo. 
 

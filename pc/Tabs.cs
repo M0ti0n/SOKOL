@@ -104,6 +104,9 @@ namespace Sokol.Pc
         int Edge { get { return Unit / 3; } }
         int Begin { get { return SystemInformation.SmallIconSize.Width + Unit; } }
 
+        /// <summary>How wide the row has to be, for letters of this height: icon, one tab, + and the arrow, something to hold, the three buttons.</summary>
+        public int Least(int unit) { return SystemInformation.SmallIconSize.Width + unit + unit * 15 / 2 + unit * 4 + unit * 3 + unit * 9; }
+
         protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); Height = Unit * 2; Arrange(); }
         protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Arrange(); }
 

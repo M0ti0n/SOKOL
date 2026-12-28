@@ -633,6 +633,39 @@ public static class Reader {
         self.mouse(r - button // 2, y)
         self.p.wait(10)
 
+    def test_big_letters(self):
+        """Somebody has set letters twice as big in Windows. Also in the smallest window no tab may lie under the buttons of the window."""
+        os.makedirs(os.path.dirname(self.memory), exist_ok=True)
+        with open(self.memory, "w", encoding="utf-8") as f:
+            f.write("streznik=127.0.0.1\nzavihki=" + str([[f"N26-000{i} Peskalni stroj", "", ""] for i in range(6)]).replace("'", '"') + "\nzavihek=3\n")
+        size = 40 + 5 * 92                                              # NONCLIENTMETRICS: numbers, and between them five fonts of 92 bytes that begin with their height
+        b = ctypes.create_string_buffer(size + 4)
+        struct.pack_into("<I", b, 0, size + 4)
+        self.assertTrue(u.SystemParametersInfoW(0x29, size + 4, b, 0))
+        old = ctypes.create_string_buffer(b.raw, size + 4)
+        self.addCleanup(u.SystemParametersInfoW, 0x2A, size + 4, old, 0)
+        for at in (24, 124, 224, 316, 408):
+            struct.pack_into("<i", b, at, struct.unpack_from("<i", b, at)[0] * 2)
+        self.assertTrue(u.SystemParametersInfoW(0x2A, size + 4, b, 0))
+        self.start()
+        until(lambda: self.rows() == 12 + 4, 20)
+        if "HARNESS_OUT" in os.environ and not any(text(c) == "Zavihki" for c in children(self.main())):
+            self.skipTest("only since version 0.2.0")
+        h = self.main()
+        u.SetWindowPos(h, None, 0, 0, 100, 100, 4)
+        time.sleep(0.7)
+        picture(h, "crke-200-odstotkov")
+        r = w.RECT()
+        u.GetWindowRect(next(c for c in children(h) if text(c) == "Zavihki"), ctypes.byref(r))
+        y = (r.top + r.bottom) // 2
+        self.assertGreater(r.bottom - r.top, 50, "the letters are not bigger")
+        first = next(x for x in range(r.left, r.right) if u.SendMessageW(h, 0x84, 0, ctypes.c_void_p(y << 16 | x)) == 8)       # where the button for minimizing begins
+        tabs, buttons = self.row_of_tabs()
+        print(f"    window {r.right - r.left} wide, buttons from {first - r.left}, tabs {[x[1] for x in tabs if x[1][2]]}, {buttons}")
+        self.assertTrue(tabs[3][2] and tabs[3][1][2], "the one in front can be seen")
+        for box in [x[1] for x in tabs] + list(buttons.values()):
+            self.assertLessEqual(box[2], first - 20)
+
     def names(self, h):
         """the name of a control as older (MSAA) and newer (UI Automation) screen readers get it. Not with the UIAutomationClient of PowerShell: that one gives the typed text as the name of a box."""
         f = os.path.join(self.top, "ime.ps1")
