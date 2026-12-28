@@ -62,6 +62,7 @@ sealed class Folder
     readonly Dictionary<string, Dirt> dirty = new(Rules.Names);
     readonly AutoResetEvent wake = new(false);
     volatile bool broken, overflowed;
+    volatile bool few;                                         // Linux does not let us watch all the folders: then the disk is looked at every ten minutes
     int buffer = 1 << 20;
     (ulong, ulong)? mark;
     long nextMark;
@@ -251,8 +252,9 @@ sealed class Folder
 
     string GoneText => $"Mape {Path} ni. Preveri, ali je disk priključen in ali se mapa še tako imenuje.";
     string EmptyText => $"Mapa {Path} je prazna. To ne šteje kot izbrisane risbe. Preveri, ali je pravi disk priključen.";
-    string BrokenText => $"Windows je nehal sporočati spremembe v mapi {Path}. Seznam se sam preveri znova.";
-    string DeniedText => $"SOKOL ne sme brati mape {Path}. Zaženi »sokol setup«, ki ponudi pravico za branje.";
+    string BrokenText => $"{(OperatingSystem.IsWindows() ? "Windows" : "Linux")} je nehal sporočati spremembe v mapi {Path}. Seznam se sam preveri znova.";
+    string DeniedText => $"SOKOL ne sme brati mape {Path}. Zaženi »{(OperatingSystem.IsWindows() ? "" : "sudo ")}sokol setup«, ki ponudi pravico za branje.";
+    string FewText => $"Linux ne dovoli spremljati toliko map, kot jih je v mapi {Path}. Seznam zato pregledam vsakih 10 minut. Mejo dvigne ukaz »sudo sokol setup«.";
 
     /// <summary>Makes one folder on the list the same as on the disk. New folders come to "found". Returns the number of differences.</summary>
     int CompareOne(Node dir, bool deep, Stack<Node> found, bool first)
@@ -450,6 +452,8 @@ sealed class Folder
         w.Error += (_, e) =>
         {
             if (e.GetException() is InternalBufferOverflowException) { overflowed = true; Note("", true); }
+            else if (!OperatingSystem.IsWindows() && e.GetException() is UnauthorizedAccessException) { }      // one folder below that we may not read; it is counted where the list is made
+            else if (!OperatingSystem.IsWindows() && e.GetException() is IOException { HResult: 28 }) few = true;
             else
             {
                 if (e.GetException() is System.ComponentModel.Win32Exception { NativeErrorCode: 87 }) buffer = 65536;   // this disk does not take the large one
@@ -518,7 +522,7 @@ sealed class Folder
         CheckNotEmpty();
 
         lock (dirtGate) dirty.Clear();
-        broken = overflowed = false;
+        broken = overflowed = few = false;
         nextMark = 0;
         using var watcher = Watch();                           // first watch, then list: nothing can slip in between
         Access = "ok";
@@ -542,8 +546,14 @@ sealed class Folder
         wait = 5;
 
         var nextNight = NextNight();
+        long nextLook = Environment.TickCount64 + Quick.Ms(600_000);
         while (true)
         {
+            if (few)
+            {
+                Trouble.Say(FewText);
+                if (Environment.TickCount64 >= nextLook) { Compare(root, big: true); nextLook = Environment.TickCount64 + Quick.Ms(600_000); }
+            }
             bool some;
             lock (dirtGate) some = dirty.Count > 0;
             WaitHandle.WaitAny([wake, App.Stopping.WaitHandle], some ? 100 : 1000);
@@ -556,7 +566,7 @@ sealed class Folder
             clock.Restart();
             NightDifferences = Compare(root, big: true);
             LastNight = DateTime.UtcNow;
-            Log.Info($"Mapa »{Name}«: nočni pregled je končan. Razlik, ki jih Windows ni sporočil: {NightDifferences}, čas: {clock.Elapsed.TotalSeconds:0.0} s.");
+            Log.Info($"Mapa »{Name}«: nočni pregled je končan. Razlik, ki jih {(OperatingSystem.IsWindows() ? "Windows" : "Linux")} ni sporočil: {NightDifferences}, čas: {clock.Elapsed.TotalSeconds:0.0} s.");
         }
     }
 

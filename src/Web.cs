@@ -86,6 +86,7 @@ sealed class Web(Settings settings, Folder[] folders)
             var r = c.Request;
             // Every request of a web page has this header, unless it only reads, and reading (GET) is refused. So a page on the internet cannot ask through somebody's browser.
             if (r.Headers["Origin"] != null) { await End(c, 403); return; }
+            if (!OperatingSystem.IsWindows() && !Linux.Near(r.RemoteEndPoint?.Address)) { await End(c, 403); return; }
             string path = r.Url?.AbsolutePath ?? "";
             if (path is not ("/api/search" or "/api/state" or "/mcp")) { await End(c, 404); return; }
             if (r.HttpMethod != "POST") { c.Response.Headers["Allow"] = "POST"; await End(c, 405); return; }

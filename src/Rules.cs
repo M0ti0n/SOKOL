@@ -19,11 +19,13 @@ static class Rules
     public static bool LeftOut(ReadOnlySpan<char> name) =>
         name.Length == 0 || name[0] is '~' or '.'
         || name.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase)
-        || name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase);
+        || name.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase)
+        || !OperatingSystem.IsWindows() && name.Equals("lost+found", StringComparison.Ordinal);
 
-    /// <summary>NTFS allows names that are not valid Unicode. They cannot be sent as JSON.</summary>
+    /// <summary>NTFS allows names that are not valid Unicode. They cannot be sent as JSON. On Linux .NET puts U+FFFD in their place, and with that name nobody could open the file.</summary>
     public static bool IsText(ReadOnlySpan<char> name)
     {
+        if (!OperatingSystem.IsWindows() && name.Contains('\uFFFD')) return false;
         for (int i = 0; i < name.Length; i++)
         {
             if (!char.IsSurrogate(name[i])) continue;

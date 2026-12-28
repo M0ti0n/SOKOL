@@ -86,7 +86,7 @@ static unsafe partial class Service
 /// <summary>The service seen from outside: install, start, stop, remove.</summary>
 static unsafe partial class Scm
 {
-    public const string Account = @"NT SERVICE\" + Service.Name;
+    public static string Account => OperatingSystem.IsWindows() ? @"NT SERVICE\" + Service.Name : Linux.Account;
 
     /// <summary>The identity of the service's own account. Windows makes it from the name, so it is known before the service exists.</summary>
     public static readonly Lazy<SecurityIdentifier> Sid = new(() =>
@@ -116,7 +116,7 @@ static unsafe partial class Scm
     static void Must(bool ok) { if (!ok) throw new Win32Exception(); }
 
     /// <summary>null: there is no such service.</summary>
-    public static (uint State, int Pid)? State() => With<(uint, int)?>(4, s =>
+    public static (uint State, int Pid)? State() => !OperatingSystem.IsWindows() ? Linux.State() : With<(uint, int)?>(4, s =>
     {
         Service.Status st;
         uint need;
@@ -164,15 +164,20 @@ static unsafe partial class Scm
         });
     }
 
-    public static void Start() => With(0x14, s =>
+    public static void Start()
     {
-        if (!StartServiceW(s, 0, 0) && Marshal.GetLastPInvokeError() is var e and not 1056) throw new Win32Exception(e);
-        return 0;
-    });
+        if (!OperatingSystem.IsWindows()) { Linux.Start(); return; }
+        With(0x14, s =>
+        {
+            if (!StartServiceW(s, 0, 0) && Marshal.GetLastPInvokeError() is var e and not 1056) throw new Win32Exception(e);
+            return 0;
+        });
+    }
 
     /// <summary>Stops the service and waits until its process is gone, so that its file can be replaced.</summary>
     public static void Stop()
     {
+        if (!OperatingSystem.IsWindows()) { Linux.Stop(); return; }
         if (State() is not { } was) return;
         System.Diagnostics.Process? p = null;
         try { if (was.Pid != 0) p = System.Diagnostics.Process.GetProcessById(was.Pid); } catch (ArgumentException) { }

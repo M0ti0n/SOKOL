@@ -336,6 +336,7 @@ class Many(Base):
         print(f"    50,000 files made in {time.time() - t:.0f} s")
         print(f"    right after {same(self.sova, self.d, 180):.0f} s more; notices were lost: {'preveč sprememb' in s.log()}")
 
+    @unittest.skipIf(os.name != "nt", "test_linux.py does this for Linux, where the limit is another one")
     def test_lost_notices(self):
         self.make(3000)
         s = self.ready()

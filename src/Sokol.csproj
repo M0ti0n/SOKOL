@@ -13,7 +13,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <!-- CA1416: the program is only for Windows; the few places that also run elsewhere (for quick tests) ask first. -->
+    <!-- CA1416: what only Windows has is asked for first; what only Linux has is in Linux.cs. -->
     <NoWarn>$(NoWarn);CA1416</NoWarn>
     <InvariantGlobalization>true</InvariantGlobalization>
     <ServerGarbageCollector>false</ServerGarbageCollector>
@@ -21,8 +21,8 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
-  <!-- The file for the server: one exe with .NET inside. The .NET version is pinned here, the SDK in global.json. -->
-  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+  <!-- The file for the server (win-x64 or linux-x64): one program with .NET inside. The .NET version is pinned here, the SDK in global.json. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>
     <SelfContained>true</SelfContained>
     <PublishSingleFile>true</PublishSingleFile>

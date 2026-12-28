@@ -53,6 +53,54 @@ jobs:
           path: out/
           if-no-files-found: error
 
+  # The program for a Linux server. A tar file, because it keeps the mark "this is a program".
+  linux-build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Publish one program
+        run: |
+          dotnet publish src -c Release -r linux-x64 -o out
+          ls -la out
+          test "$(ls out)" = sokol
+          mkdir packed
+          tar -C out --owner=0 --group=0 --mode=755 -czf packed/sokol-linux-x64.tar.gz sokol
+          cd packed && sha256sum sokol-linux-x64.tar.gz | tee sokol-linux-x64.tar.gz.sha256 >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sokol-linux
+          path: packed/
+          if-no-files-found: error
+
+  linux:
+    needs: linux-build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      SOKOL_EXE: ${{ github.workspace }}/out/sokol
+      SOKOL_MINUTES: 2
+      PYTHONUNBUFFERED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: sokol-linux, path: packed }
+      - name: Unpack
+        run: |
+          (cd packed && sha256sum -c sokol-linux-x64.tar.gz.sha256)
+          mkdir out && tar -C out -xzf packed/sokol-linux-x64.tar.gz
+          command -v setfacl || sudo apt-get install -y acl
+      - run: sudo -E python3 tests/test_linux.py
+      - run: python3 tests/test_search.py
+      - run: python3 tests/test_list.py
+
   list:
     needs: build
     strategy:
@@ -126,7 +174,7 @@ jobs:
 
   release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: [build, list, service, pc, measure]
+    needs: [build, list, service, pc, measure, linux]
     runs-on: windows-2025
     timeout-minutes: 10
     permissions:
@@ -135,6 +183,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: sokol, path: out }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: sokol-linux, path: linux }
       - name: Release
         shell: pwsh
         env:
@@ -143,14 +193,16 @@ jobs:
         run: |
           $v = ([xml](Get-Content src/Sokol.csproj)).Project.PropertyGroup[0].Version
           Compress-Archive out/* sokol.zip
-          $list = (Get-Content out/*.sha256) -join "`n"
+          $list = (Get-Content out/*.sha256, linux/*.sha256) -join "`n"
           @"
           Prenesi ``sokol.zip``. V njej sta oba programa:
 
           - ``sokol.exe`` za strežnik Windows
           - ``sokol-iskanje.exe``, okno za iskanje na računalnikih
 
-          Namestitev po korakih: [NAVODILA.md](https://github.com/$env:GITHUB_REPOSITORY/blob/v$v/NAVODILA.md)
+          Za strežnik Linux (64-bitni, s sistemom systemd) prenesi ``sokol-linux-x64.tar.gz``. Navodila: [NAVODILA-LINUX.md](https://github.com/$env:GITHUB_REPOSITORY/blob/v$v/NAVODILA-LINUX.md)
+
+          Namestitev na Windows po korakih: [NAVODILA.md](https://github.com/$env:GITHUB_REPOSITORY/blob/v$v/NAVODILA.md)
 
           Prstni odtisi (SHA-256):
 
@@ -158,5 +210,5 @@ jobs:
           $list
           ``````
           "@ | Set-Content notes.md
-          gh release create "v$v" sokol.zip (Get-ChildItem out).FullName --target $env:GITHUB_SHA --title "SOKOL $v" --notes-file notes.md "--prerelease=$env:PRERELEASE"
+          gh release create "v$v" sokol.zip (Get-ChildItem out, linux).FullName --target $env:GITHUB_SHA --title "SOKOL $v" --notes-file notes.md "--prerelease=$env:PRERELEASE"
           if ($LASTEXITCODE) { exit 1 }

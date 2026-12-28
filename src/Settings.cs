@@ -9,11 +9,11 @@ namespace Sokol;
 /// <summary>Where things are. The service may read the settings and write only into the "log" folder.</summary>
 static class Places
 {
-    public static string Program => Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Sokol");
-    public static string Exe => Path.Join(Program, "sokol.exe");
-    public static string Data = Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Sokol");
+    public static string Program => OperatingSystem.IsWindows() ? Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Sokol") : Linux.Program;
+    public static string Exe => Path.Join(Program, OperatingSystem.IsWindows() ? "sokol.exe" : "sokol");
+    public static string Data = !OperatingSystem.IsWindows() ? Linux.Data : Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Sokol");
     public static string Settings => Path.Join(Data, "settings.json");
-    public static string Logs => Path.Join(Data, "log");
+    public static string Logs => Data == Linux.Data ? Linux.Logs : Path.Join(Data, "log");
     public static string Status => Path.Join(Logs, "status.json");
     public static string Log(int i) => Path.Join(Logs, i == 0 ? "sokol.log" : $"sokol.{i}.log");
 }
@@ -82,16 +82,22 @@ sealed partial class Settings
             w.WriteEndObject();
         }
         App.WriteFile(path, Encoding.UTF8.GetString(m.ToArray()));
+        if (path == Places.Data + "/settings.json" && !OperatingSystem.IsWindows()) Linux.OnlyService(path);
     }
 }
 
-/// <summary>Windows' encryption (DPAPI) for this computer. Only somebody who may read the settings file on this very server can get the key back.</summary>
+/// <summary>
+/// Windows' encryption (DPAPI) for this computer. Only somebody who may read the settings file on this very server can get the key back.
+/// Linux has nothing like it that every server would have, so there only the rights of the folder protect the key: root and the service may read it.
+/// </summary>
 static unsafe partial class Secret
 {
     static readonly byte[] Purpose = "SOKOL key for SOVA"u8.ToArray();
 
-    public static string Hide(string key) => Convert.ToBase64String(Turn(Encoding.UTF8.GetBytes(key), true));
-    public static string Show(string hidden) => Encoding.UTF8.GetString(Turn(Convert.FromBase64String(hidden), false));
+    const string Open = "plain:";
+
+    public static string Hide(string key) => !OperatingSystem.IsWindows() ? Open + key : Convert.ToBase64String(Turn(Encoding.UTF8.GetBytes(key), true));
+    public static string Show(string hidden) => !OperatingSystem.IsWindows() ? hidden.StartsWith(Open) ? hidden[Open.Length..] : throw new FormatException("key") : Encoding.UTF8.GetString(Turn(Convert.FromBase64String(hidden), false));
 
     static byte[] Turn(byte[] data, bool hide)
     {

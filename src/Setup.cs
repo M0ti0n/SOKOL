@@ -59,19 +59,28 @@ static partial class Setup
 
     static void Admin()
     {
-        if (!OperatingSystem.IsWindows()) throw new SayException("Ta ukaz dela samo v sistemu Windows.");
+        if (!Environment.IsPrivilegedProcess && !OperatingSystem.IsWindows()) throw new SayException("Ta ukaz potrebuje skrbniške pravice. Pred ukaz napiši sudo.");
         if (!Environment.IsPrivilegedProcess)
             throw new SayException("Ta ukaz potrebuje skrbniške pravice. V meniju Start desno klikni PowerShell, izberi »Zaženi kot skrbnik« in poskusi znova.");
     }
 
     static Mutex? only;
+    static FileStream? lockFile;
 
     /// <summary>Two setups at the same time would take the files from each other. Windows forgets this when the program ends, also when somebody closes the window.</summary>
     static void Alone()
     {
-        only = new Mutex(false, @"Global\SokolSetup");
-        try { if (only.WaitOne(0)) return; }
-        catch (AbandonedMutexException) { return; }            // the other one was closed in the middle
+        if (!OperatingSystem.IsWindows())
+        {
+            try { lockFile = new FileStream("/run/sokol-setup.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); return; }
+            catch (IOException) { }
+        }
+        else
+        {
+            only = new Mutex(false, @"Global\SokolSetup");
+            try { if (only.WaitOne(0)) return; }
+            catch (AbandonedMutexException) { return; }        // the other one was closed in the middle
+        }
         throw new SayException("Nameščanje ali odstranjevanje že teče v drugem oknu. Dokončaj ga tam ali zapri tisto okno, potem poskusi znova. Tu ni bilo nič spremenjeno.");
     }
 
@@ -81,8 +90,9 @@ static partial class Setup
     {
         Admin();
         Alone();
+        if (!OperatingSystem.IsWindows()) Linux.CheckSystem();
         var v = Environment.OSVersion.Version;
-        if (!Environment.Is64BitOperatingSystem || v.Build < 14393)
+        if (OperatingSystem.IsWindows()) if (!Environment.Is64BitOperatingSystem || v.Build < 14393)
             throw new SayException($"Ta Windows je prestar (različica {v}). SOKOL potrebuje 64-bitni Windows Server 2016 ali novejši.");
 
         Settings s;
@@ -116,7 +126,7 @@ static partial class Setup
         if (key.Length > 0) { TestSova(s, key); s.Key = Secret.Hide(key); }
 
         Copy(s);
-        foreach (var g in s.Grants.Where(g => !s.Roots.Any(r => r.Path == g.Path)).ToArray()) TakeBack(s, g);     // folders that are not listed any more
+        foreach (var g in s.Grants.Where(g => OperatingSystem.IsWindows() ? !s.Roots.Any(r => r.Path == g.Path) : !Linux.Needed(g, s.Roots)).ToArray()) TakeBack(s, g);     // folders that are not listed any more
         s.Save(Places.Settings);
         OpenPort(s.Port);
         StartAndWatch(s);
@@ -169,10 +179,12 @@ static partial class Setup
     [GeneratedRegex(@"^sova_[\x21-\x7e]{1,500}$")]
     private static partial Regex KeyForm();
 
+    static string Example => OperatingSystem.IsWindows() ? "D:\\Narocila" : "/srv/Narocila";
+
     static void AskFolders(Settings s)
     {
         var list = new List<Root>();
-        Console.WriteLine("Mape na tem strežniku. Pot je takšna, kot jo vidi ta strežnik, na primer D:\\Narocila");
+        Console.WriteLine($"Mape na tem strežniku. Pot je takšna, kot jo vidi ta strežnik, na primer {Example}");
         if (s.Roots.Count > 0) Console.WriteLine("  Enter obdrži mapo, minus (-) jo odstrani s seznama. Datotek se to ne dotakne.");
         foreach (var r in s.Roots)
         {
@@ -183,7 +195,7 @@ static partial class Setup
         while (true)
         {
             string p = Ask.Line(list.Count == 0 ? "Mapa" : "Še ena mapa (Enter = ne)");
-            if (p.Length == 0) { if (list.Count > 0) break; Console.WriteLine("  Vpiši vsaj eno mapo, na primer D:\\Narocila"); continue; }
+            if (p.Length == 0) { if (list.Count > 0) break; Console.WriteLine($"  Vpiši vsaj eno mapo, na primer {Example}"); continue; }
             if (GoodFolder(p, list) is { } full) list.Add(new(AskName(s, full, "", list), full, AskShare(s, full, "")));
         }
         s.Roots = list;
@@ -210,6 +222,7 @@ static partial class Setup
     /// <summary>The path over the network, from the folders that Windows shares. Hidden shares (D$) do not count. The nearest one is the best.</summary>
     static string ShareOf(string path)
     {
+        if (!OperatingSystem.IsWindows()) return Linux.ShareOf(path);
         string best = "", at = path.TrimEnd('\\') + '\\';
         int length = 0;
         using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\LanmanServer\Shares");
@@ -226,6 +239,7 @@ static partial class Setup
     /// <summary>Lets the service answer on its port, and lets only addresses of a local network through the firewall.</summary>
     static void OpenPort(int port)
     {
+        if (!OperatingSystem.IsWindows()) { Linux.OpenPort(port); return; }
         ClosePort();
         if (port == 0) return;
         Console.WriteLine($"Odpiram vrata {port} za omrežje podjetja (požarni zid, pravilo »SOKOL«) ...");
@@ -236,6 +250,7 @@ static partial class Setup
 
     static void ClosePort()
     {
+        if (!OperatingSystem.IsWindows()) { Linux.ClosePort(); return; }
         Netsh("advfirewall", "firewall", "delete", "rule", "name=SOKOL");
         using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\HTTP\Parameters\UrlAclInfo");
         foreach (string url in k?.GetValueNames() ?? [])
@@ -256,6 +271,7 @@ static partial class Setup
 
     static string? GoodFolder(string p, List<Root> have)
     {
+        if (!OperatingSystem.IsWindows()) return Linux.GoodFolder(p, have);
         string? Bad(string why) { Console.WriteLine("  " + why); return null; }
         if (p.StartsWith("\\\\")) return Bad("To je omrežna pot. Vpiši pot, kot jo ima ta strežnik sam, na primer D:\\Narocila");
         if (!Path.IsPathFullyQualified(p) || p.StartsWith('\\')) return Bad("Vnesi celo pot na tem strežniku, na primer D:\\Narocila");
@@ -329,6 +345,12 @@ static partial class Setup
             Scm.Stop();
         }
         Console.WriteLine(same ? "Shranjujem nastavitve ..." : $"Kopiram program v {Places.Program} ...");
+        if (!OperatingSystem.IsWindows())
+        {
+            bool had = Scm.State() != null;
+            try { Linux.Copy(me, same); return; }
+            catch { if (had) Scm.Start(); throw; }             // the old one goes on
+        }
         try
         {
             Directory.CreateDirectory(Places.Program);
@@ -412,6 +434,13 @@ static partial class Setup
             if (access != "denied") { Console.WriteLine($"  {r.Path}: {(access == "away" ? "mape ni ali je prazna" : "ni odgovora")}. SOKOL bo poskušal naprej."); continue; }
 
             Console.WriteLine($"  {r.Path}: storitev je ne sme brati.");
+            if (!OperatingSystem.IsWindows())
+            {
+                Scm.Stop();
+                bool given = Linux.Allow(r, s), good = StartAndWatch(s).Any(x => x.GetProperty("name").GetString() == r.Name && x.GetProperty("access").GetString() == "ok");
+                Console.WriteLine(good ? $"  {r.Path}: zdaj v redu" : given ? $"  {r.Path}: storitev je še vedno ne sme brati. Glej »sudo sokol status«." : "  Pravice ni. SOKOL te mape ne bo poznal, dokler je ne dobi.");
+                continue;
+            }
             var g = Choose(r);
             if (g == null) { Console.WriteLine("  Pravice ni. SOKOL te mape ne bo poznal, dokler je ne dobi."); continue; }
             Scm.Stop();                                        // the rights of an account are read when it starts
@@ -512,9 +541,9 @@ static partial class Setup
     static void TakeBack(Settings s, Grant g)
     {
         Console.WriteLine($"Jemljem nazaj pravico za {g.Path} ...");
-        if (Command(TakeCommand(g))) { s.Grants.Remove(g); return; }
+        if (OperatingSystem.IsWindows() ? Command(TakeCommand(g)) : Linux.TakeBack(g)) { s.Grants.Remove(g); return; }
         Console.WriteLine("  Ni uspelo. Ko bo mapa spet dosegljiva, zaženi ta ukaz:");
-        Console.WriteLine("    " + Shown(TakeCommand(g)));
+        Console.WriteLine("    " + (OperatingSystem.IsWindows() ? Shown(TakeCommand(g)) : "sudo " + Linux.TakeShown(g)));
     }
 
     static void Finish(Settings s)
@@ -529,7 +558,7 @@ static partial class Setup
         Status();
         Console.WriteLine();
         Console.WriteLine("Nameščeno. SOKOL se odslej zažene sam ob vsakem zagonu strežnika. Stanje pokaže ta ukaz:");
-        Console.WriteLine($"  & \"{Places.Exe}\" status");
+        Console.WriteLine(OperatingSystem.IsWindows() ? $"  & \"{Places.Exe}\" status" : "  sudo sokol status");
         if (s.Port != 0) Console.WriteLine("Na računalnike daj program sokol-iskanje.exe. Ob prvem zagonu vpraša za naslov, ki piše zgoraj.");
     }
 
@@ -543,6 +572,9 @@ static partial class Setup
         return $"{t:d. M. yyyy} ob {t:H:mm:ss}" + (!ago ? "" : past.TotalSeconds < 90 ? " (pravkar)" : past.TotalMinutes < 90 ? $" (pred {past.TotalMinutes:0} min)" : "");
     }
 
+    /// <summary>What to type into the window. On Linux the number, because Windows computers often do not find a Linux server by its name.</summary>
+    static string Address() => !OperatingSystem.IsWindows() && Linux.Address() is { Length: > 0 } a ? a : Environment.MachineName;
+
     /// <summary>Returns 0 when everything is in order, 1 when something is not.</summary>
     public static int Status()
     {
@@ -550,7 +582,8 @@ static partial class Setup
         if (Scm.State() is not { } st) throw new SayException("SOKOL ni nameščen. Namesti ga ukaz »sokol setup«.");
         if (st.State != 4)
         {
-            Console.WriteLine(st.State is 2 or 3 ? "SOKOL se pravkar zaganja ali ustavlja. Poskusi čez pol minute." : "SOKOL NE TEČE. Po napaki ga Windows sam zažene čez eno minuto. Če se to ne zgodi, zaženi ta ukaz:\n  Start-Service Sokol");
+            Console.WriteLine(st.State is 2 or 3 ? "SOKOL se pravkar zaganja ali ustavlja. Poskusi čez pol minute." : OperatingSystem.IsWindows() ? "SOKOL NE TEČE. Po napaki ga Windows sam zažene čez eno minuto. Če se to ne zgodi, zaženi ta ukaz:\n  Start-Service Sokol"
+                : "SOKOL NE TEČE. Po napaki ga Linux sam zažene čez nekaj sekund. Če se to ne zgodi, zaženi ta ukaz:\n  sudo systemctl start sokol");
             return 1;
         }
         if (ReadStatus(st.Pid) is not { } j) { Console.WriteLine("SOKOL teče, a stanja še ni zapisal. Poskusi čez nekaj sekund."); return 1; }
@@ -559,7 +592,7 @@ static partial class Setup
         if (j.GetProperty("port").GetInt32() is > 0 and int port)
         {
             string bad = j.GetProperty("searchTrouble").GetProperty("now").GetString()!;
-            Console.WriteLine(bad.Length > 0 ? $"NAPAKA: {bad}" : $"Iskanje dela. Naslov za okno SOKOL: {Environment.MachineName}" + (port == 8098 ? "" : $":{port}"));
+            Console.WriteLine(bad.Length > 0 ? $"NAPAKA: {bad}" : $"Iskanje dela. Naslov za okno SOKOL: {Address()}" + (port == 8098 ? "" : $":{port}"));
             good &= bad.Length == 0;
         }
         else Console.WriteLine("Iskanje je izklopljeno. SOKOL samo pošilja imena risb SOVI.");
@@ -606,8 +639,8 @@ static partial class Setup
     public static int Check(string[] folders)
     {
         var s = new Settings { Port = 1 };                      // count everything
-        if (folders.Length == 0 && OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess && File.Exists(Places.Settings)) s = Settings.Load(Places.Settings);
-        else if (folders.Length == 0) folders = [Ask.Line("Mapa, na primer D:\\Narocila")];
+        if (folders.Length == 0 && Environment.IsPrivilegedProcess && File.Exists(Places.Settings)) s = Settings.Load(Places.Settings);
+        else if (folders.Length == 0) folders = [Ask.Line("Mapa, na primer " + Example)];
         foreach (string typed in folders)
         {
             string p = Whole(typed);
@@ -653,6 +686,14 @@ static partial class Setup
             catch (Exception e) when (e is JsonException or FormatException or KeyNotFoundException or InvalidOperationException) { Console.WriteLine("Nastavitve so poškodovane, zato ne vem, ali je treba kakšno pravico vzeti nazaj."); }
         }
         ClosePort();
+        if (!OperatingSystem.IsWindows())
+        {
+            Linux.Remove();
+            Directory.Delete(Places.Program, true);            // Linux lets a running program delete its own file
+            if (all) foreach (string d in (string[])[Places.Data, Places.Logs]) if (Directory.Exists(d)) Directory.Delete(d, true);
+            Console.WriteLine("SOKOL je odstranjen." + (all ? "" : $" Nastavitve so ostale v {Places.Data}, dnevnik v {Places.Logs}."));
+            return 0;
+        }
         Scm.Delete();
         EventLog.Unregister();
         bool later = false;

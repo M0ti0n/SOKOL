@@ -13,6 +13,8 @@ const string help = """
 
 string command = args.FirstOrDefault("").ToLowerInvariant();
 
+if (command == "service" && !OperatingSystem.IsWindows()) return Linux.Serve();
+
 if (command == "service")                                      // started by Windows
 {
     Log.Events = true;

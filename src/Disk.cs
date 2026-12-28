@@ -81,7 +81,7 @@ static unsafe partial class Disk
     public static (ulong, ulong)? Mark(string path, out bool denied)
     {
         denied = false;
-        if (!OperatingSystem.IsWindows()) return Directory.Exists(path) ? (1, 1) : null;
+        if (!OperatingSystem.IsWindows()) return Linux.Mark(path, out denied);
         nint h = CreateFileW(path, 0x80, 7, 0, 3, 0x02000000, 0);   // only the attributes, share everything, a folder
         if (h == -1) { denied = Marshal.GetLastPInvokeError() == 5; return null; }
         HandleInfo i;
