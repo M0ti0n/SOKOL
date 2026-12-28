@@ -35,12 +35,15 @@ namespace Sokol.Pc
         readonly HttpClient http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(6) };
         readonly string address;
 
+        /// <summary>The same address in the browser.</summary>
+        public string Page { get { return address; } }
+
         public Server(string typed) { address = "http://" + (typed.LastIndexOf(':') > typed.LastIndexOf(']') ? typed : typed + ":" + Port); }
 
         /// <summary>A name or a number of the server, with or without the port. null: this cannot be one.</summary>
         public static string Clean(string typed)
         {
-            string s = Regex.Replace(typed.Trim(), "^http://", "", RegexOptions.IgnoreCase).Trim('/', '\\', ' ');
+            string s = Regex.Replace(typed.Trim(), "^http://([^/]*).*$", "$1", RegexOptions.IgnoreCase).Trim('/', '\\', ' ');
             Uri u;
             return Regex.IsMatch(s, @"^(\[[0-9a-fA-F:.]+\]|[^\s/\\:@?#\[\]]+)(:\d{1,5})?$") && Uri.TryCreate("http://" + s, UriKind.Absolute, out u) ? s : null;
         }

@@ -1,11 +1,10 @@
-"""Tests 11, 12 and 13 of docs/PLAN.md on a real Windows: setup, the service, updating, uninstall. Needs an administrator.
+"""Tests 11, 12 and 13 of docs/PLAN.md on a real Windows: setup, the settings of the page, the service, updating, uninstall. Needs an administrator.
 
 It installs and removes the service "Sokol", so it must never run on a server where SOKOL is really used."""
-import faulthandler, hashlib, json, os, pathlib, re, shutil, subprocess, sys, time, unittest
+import faulthandler, hashlib, json, os, pathlib, re, shutil, socket, subprocess, sys, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from console import Screen
-from helper import EXE, ask, expected, remove, same, until, write
+from helper import EXE, Admin, ask, expected, remove, same, until, write
 from sova import Sova
 
 KEY = "sova_Zelo-Skrivno-9f3b1c7e"
@@ -40,8 +39,22 @@ def service():
     return (int(m[0][1]), int(m[1][1])) if m[0] else None
 
 
+def code_of(t):
+    return re.search(r"Koda:\s+([A-Z2-9]{5}-[A-Z2-9]{5})\s", t)[1]
+
+
+def typed(command, lines):
+    """runs a command that the page shows, copied into PowerShell"""
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $OutputEncoding = [Text.Encoding]::UTF8; $input | " + command + "; exit $LASTEXITCODE"], input="".join(x + "\n" for x in lines).encode(), capture_output=True, timeout=200, env=CLEAN)
+    t = r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
+    print("    | " + t.strip().replace("\r", "").replace("\n", "\n    | "))
+    assert r.returncode == 0, r.returncode
+    return t
+
+
 class Installed(unittest.TestCase):
     """One long story, in the order of the names."""
+    page = Admin(8098)
 
     @classmethod
     def setUpClass(cls):
@@ -102,65 +115,39 @@ class Installed(unittest.TestCase):
         self.assertFalse(os.path.exists(self.exe + ":Zone.Identifier"))
         self.assertIsNone(service())
 
-    def test_02_setup_in_a_real_console(self):
-        """Typed as a person types it. SOVA is there; the service may not read the folder, so the setup offers the right."""
-        s = Screen(f'"{self.exe}" setup')
-        s.wait("Vklopim iskanje?")
-        s.type("mogoče")
-        s.wait("Vpiši d ali n")
-        s.wait("Vklopim iskanje?")
-        s.type("")
-        s.wait("[8098]")
-        # somebody starts it once more in another window
-        r = subprocess.run([self.exe, "setup"], stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("že teče v drugem oknu", r.stdout.decode("utf-8"))
-        s.type("80")
-        s.wait("od 1024 do 65535")
-        s.wait("[8098]")
-        s.type("")
-        s.wait("Naslov SOVE")
-        s.type("192.168.1.10")
-        s.wait("mora biti takšen")
-        s.wait("Naslov SOVE")
-        s.type(self.sova.url)
-        s.wait("ni šifrirana")
-        s.wait("se ne vidi)")
-        s.type("geslo")
-        s.wait("se začne s")
-        s.wait("se ne vidi)")
-        s.type(KEY)
-        s.wait("vneseno, znakov: " + str(len(KEY)))
-        s.wait("Mapa:")
-        for typed, answer in (("", "vsaj eno mapo"), (self.d + "\\2026\\ponudba.pdf", "je datoteka"), ("\\\\streznik\\Narocila", "omrežna pot")):
-            s.type(typed)
-            s.wait(answer)
-            s.wait("Mapa:")
-        s.type(TOP + "\\Naročilo")                     # a mistake
-        s.wait("Preveri črkovanje")
-        s.wait("Mapa:")
-        s.type(self.d)
-        s.wait("[narocila]")
-        s.type("")
-        s.wait("na drugih računalnikih [\\\\" + os.environ["COMPUTERNAME"] + "\\Narocila]")
-        s.type("")
-        s.wait("(Enter = ne)")
-        s.type("")
-        s.wait("[RISBE]")
-        s.type("")
-        s.wait("[02:00]")
-        s.type("")
-        s.wait("sprejme ključ")
-        s.wait("Ga izvedem?")
-        s.type("d")
-        s.wait("zdaj v redu")
-        s.wait("Nameščeno")
-        self.assertEqual(s.end(), 0)
-        print("    | " + re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07]*\x07", "", s.text).replace("\r", "").replace("\n", "\n    | "))
-        self.assertNotIn(KEY, s.text)
-        self.assertNotIn(KEY[5:12], s.text)
-        self.assertNotIn("processed", s.text)            # what icacls says in the language of Windows
-        same(self.sova, self.d, 10)
+    def test_02_setup_asks_nothing(self):
+        t = sokol(self.exe, "setup")
+        for x in ("Nameščeno", "Mapa še ni izbrana", f"http://{os.environ['COMPUTERNAME']}:8098/#nastavitve"):
+            self.assertIn(x, t)
+        self.assertEqual(self.page.raw("begin", code="AAAAA-AAAAA", password="skrivnost")[0], 422)
+        self.page.begin(code_of(t).lower().replace("-", " "))
+        self.assertEqual(Admin(8098).raw("begin", code=code_of(t), password="drugo geslo")[0], 422, "the code is good for one time")
+
+    def test_02b_choosing(self):
+        """The service may not read the folder: the page says which command to type."""
+        begin = self.page("browse", path="")["items"]
+        self.assertIn((self.d + "  (v skupni rabi: Narocila)", self.d), [(x["name"], x["path"]) for x in begin])
+        self.assertIn("C:\\", [x["path"] for x in begin])
+        self.assertIn("Naročila", [x["name"] for x in self.page("browse", path=TOP)["items"]])
+        a = self.page("browse", path=self.d)
+        self.assertEqual((a["denied"], a["items"], a["command"]), (True, [], f"& \"{INSTALLED}\" allow '{self.d}'"))
+        for bad, why in ((TOP + "\\prenos\\sokol.exe", "je datoteka"), ("\\\\streznik\\Narocila", "omrežna pot"), (TOP + "\\Naročilo", "Preveri črkovanje"), ("Narocila", "celo pot"), ("Q:\\x", None)):
+            code, a = self.page.raw("look", path=bad)
+            self.assertEqual(code, 422, bad)
+            self.assertIn(why or "", a["error"])
+        for change, why in (({"url": "192.168.1.10"}, "mora biti takšen"), ({"url": self.sova.url, "key": "geslo"}, "se začne s"), ({"url": self.sova.url}, "ključ"), ({"night": "25:00"}, "takšna: 02:00"), ({"folders": [{"path": TOP}, {"path": TOP + "\\prenos"}]}, "prekriva")):
+            code, a = self.page.raw("save", **{"url": "", "key": "", "night": "02:00", "inside": ["RISBE"], "folders": [], **change})
+            self.assertEqual(code, 422, change)
+            self.assertIn(why, a["error"])
+        self.page("sova", url=self.sova.url, key=KEY)
+        a = self.page.save([self.d], url=self.sova.url, key=KEY)
+        self.assertNotIn(KEY, json.dumps(a))
+        until(lambda: self.page("get")["status"]["folders"][0]["access"] == "denied", 10)
+        self.assertIn("NAPAKA", sokol(self.exe, "status", code=1))
+        t = typed(self.page("get")["folders"][0]["command"], ["d"])
+        self.assertIn("samo gledati imena", t)
+        self.assertNotIn("processed", t)                 # what icacls says in the language of Windows
+        same(self.sova, self.d, 70)
         self.assertEqual(len(self.sova.files("narocila")), 30)
 
     def test_03_how_it_is_installed(self):
@@ -173,16 +160,16 @@ class Installed(unittest.TestCase):
         self.assertRegex(cmd("sc.exe", "qfailureflag", "Sokol"), r"FAILURE_ACTIONS_ON_NONCRASH_FAILURES:\s+TRUE")
         p = cmd("powershell", "-NoProfile", "-Command", "(Get-CimInstance Win32_Process -Filter 'ProcessId=%d' | Invoke-CimMethod -MethodName GetOwner).User" % service()[1])
         self.assertEqual(p.strip(), "Sokol")
-        # who may read the settings
-        a = cmd("powershell", "-NoProfile", "-Command", f"(Get-Acl '{DATA}\\settings.json').Access | % {{ $_.IdentityReference.Value + '=' + $_.FileSystemRights }}")
-        l = sorted(x.strip() for x in a.splitlines() if x.strip())
-        self.assertEqual(len(l), 3, l)
-        self.assertTrue(any(x.startswith("NT SERVICE\\Sokol=ReadAndExecute") for x in l), l)
-        self.assertEqual(sorted(x.split("=")[0] for x in l), ["BUILTIN\\Administrators", "NT AUTHORITY\\SYSTEM", "NT SERVICE\\Sokol"])
+        # who may read what the setup decided, and what was chosen on the page
+        for file, right in (("install.json", "ReadAndExecute"), ("nastavitve\\settings.json", "Modify")):
+            a = cmd("powershell", "-NoProfile", "-Command", f"(Get-Acl '{DATA}\\{file}').Access | % {{ $_.IdentityReference.Value + '=' + $_.FileSystemRights }}")
+            l = sorted(x.strip() for x in a.splitlines() if x.strip())
+            self.assertEqual(sorted(x.split("=")[0] for x in l), ["BUILTIN\\Administrators", "NT AUTHORITY\\SYSTEM", "NT SERVICE\\Sokol"])
+            self.assertTrue(any(x.startswith("NT SERVICE\\Sokol=" + right) for x in l), l)
         # the right on the drawings: only names of folders and files, nothing on the files themselves
         self.assertRegex(cmd("icacls", self.d), r"NT SERVICE\\Sokol:\(CI\)\(RX\)")
         self.assertNotIn("Sokol", cmd("icacls", self.d + "\\2026\\ponudba.pdf"))
-        with open(DATA + "\\settings.json", encoding="utf-8") as x:
+        with open(DATA + "\\nastavitve\\settings.json", encoding="utf-8") as x:
             t = x.read()
         self.assertNotIn(KEY, t)
         self.assertNotIn(KEY, self.log())
@@ -212,7 +199,7 @@ class Installed(unittest.TestCase):
     def test_05_status(self):
         time.sleep(2.5)
         t = sokol(self.exe, "status")
-        for x in ("teče od", self.d, "kratko ime: narocila", "32", "31", "ni je bilo", "Iskanje dela. Naslov za okno SOKOL: " + os.environ["COMPUTERNAME"]):
+        for x in ("teče od", self.d, "kratko ime: narocila", "32", "31", "ni je bilo", f"Iskanje dela. Naslov: http://{os.environ['COMPUTERNAME']}:8098"):
             self.assertIn(x, t)
 
     def test_06_killed_and_running_again(self):
@@ -267,41 +254,67 @@ class Installed(unittest.TestCase):
         with open(new, "ab") as f:
             f.write(b"newer")
         os.chmod(new, 0o444)                             # read-only, as after copying from a CD: the updates and the uninstall after this must not mind
-        with open(DATA + "\\settings.json", encoding="utf-8") as f:
-            before = json.load(f)
-        old = service()[1]
-        t = sokol(new, "setup", lines=[""] * 9)          # Enter keeps everything
+        read = lambda: [pathlib.Path(DATA + "\\" + x).read_text("utf-8") for x in ("nastavitve\\settings.json", "install.json")]
+        before, old = read(), service()[1]
+        t = sokol(new, "setup")
         self.assertIn("Ustavljam storitev", t)
-        self.assertIn("Nameščeno", t)
+        self.assertIn("Posodobljeno. Nastavitve so ostale.", t)
+        self.assertNotIn("Koda:", t)
         self.assertEqual(*(hashlib.sha256(pathlib.Path(x).read_bytes()).hexdigest() for x in (new, INSTALLED)))
         self.assertFalse(os.path.exists(INSTALLED + ".new"))
-        with open(DATA + "\\settings.json", encoding="utf-8") as f:
-            after = json.load(f)
-        self.assertNotEqual(before.pop("key"), "")
-        after.pop("key")
-        self.assertEqual(before, after)
+        self.assertEqual(read(), before)
         self.assertNotEqual(service()[1], old)
+        self.page.enter()
         write(self.d + "\\po posodobitvi.dwg")
         same(self.sova, self.d, 10)
 
     def test_11_second_folder_through_a_group(self):
-        """A local group may already read the folder: the service is only added to it. Run from the installed copy."""
+        """A local group may already read the folder: the service is only added to it."""
         e = TOP + "\\Arhiv"
         write(e + "\\stara.dwg")
         cmd("net", "localgroup", "Risbe branje", "/add")
         cmd("icacls", e, "/inheritance:r", "/grant", "*S-1-5-32-544:(OI)(CI)F", "*S-1-5-18:(OI)(CI)F", "Risbe branje:(OI)(CI)RX")
-        t = sokol(INSTALLED, "setup", lines=["", "", "", "", "", "", e, "arhiv-star", "N:\\", "", "", "", "d"])
+        self.page.save([self.d, {"path": e, "share": "N:\\", "name": "arhiv-star"}])
+        t = sokol(INSTALLED, "allow", e, lines=[""])
         self.assertIn("Skupina »Risbe branje«", t)
+        self.assertIn("prijavi znova", t)
         until(lambda: self.sova.files("arhiv-star") == expected(e), 20)
         same(self.sova, self.d, 10)
         self.assertIn("Sokol", cmd("net", "localgroup", "Risbe branje"))
         self.assertNotIn("Sokol", cmd("icacls", e))
+        self.page.enter()
 
     def test_12_a_folder_is_taken_off(self):
-        t = sokol(self.exe, "setup", lines=["", "", "", "", "-", "", "", "", "", ""])
+        """On the page; the next setup takes the right back."""
+        self.page.save([TOP + "\\Arhiv"])
+        t = sokol(self.exe, "setup")
         self.assertIn("Jemljem nazaj pravico", t)
         self.assertNotIn("Sokol", cmd("icacls", self.d))
-        until(lambda: len(json.loads(pathlib.Path(DATA + "\\log\\status.json").read_text("utf-8"))["folders"]) == 1, 10)
+        self.assertEqual([x["name"] for x in self.page.enter()("get")["folders"]], ["arhiv-star"])
+
+    def test_12b_forgotten_password(self):
+        t = sokol(INSTALLED, "password")
+        old = Admin(8098).enter()                        # still good until the code is used
+        new = Admin(8098).begin(code_of(t), "novo geslo")
+        self.assertEqual(old.raw("get")[0], 401)
+        self.assertEqual(len(new("get")["folders"]), 1)
+
+    def test_12c_from_the_version_before(self):
+        """0.3.0 had one file, written by the setup, and asked for everything there. Folders, SOVA, the key, the port and the rights stay."""
+        cmd("net", "stop", "Sokol")
+        own, i = (json.loads(pathlib.Path(DATA + "\\" + x).read_text("utf-8")) for x in ("nastavitve\\settings.json", "install.json"))
+        shutil.rmtree(DATA + "\\nastavitve")
+        os.remove(DATA + "\\install.json")
+        with open(DATA + "\\settings.json", "w", encoding="utf-8") as f:
+            json.dump({k: own[k] for k in ("url", "key", "folders", "inside", "night")} | {"port": 8098, "grants": i["grants"]}, f)
+        self.sova.live.clear()
+        t = sokol(self.exe, "setup")
+        self.assertIn("Posodobljeno", t)
+        until(lambda: self.sova.files("arhiv-star") == expected(TOP + "\\Arhiv"), 20)
+        self.assertFalse(os.path.exists(DATA + "\\settings.json"), "the old file with the key is still there")
+        self.assertEqual(json.loads(pathlib.Path(DATA + "\\install.json").read_text())["grants"], i["grants"])
+        self.page.begin(code_of(t))
+        self.assertEqual([x["name"] for x in self.page("get")["folders"]], ["arhiv-star"])
 
     def test_13_uninstall_leaves_nothing(self):
         """From the installed copy, which cannot delete itself."""
@@ -327,42 +340,33 @@ class Installed(unittest.TestCase):
         for x in (self.d, TOP + "\\Arhiv"):
             self.assertNotRegex(cmd("icacls", x), "Sokol|" + SID)
 
-    def test_14_without_sova_and_keeping_the_settings(self):
-        """SOVA has no part for SOKOL yet: the setup can be finished all the same. Uninstall from the downloaded file."""
-        self.sova.off()
-        first = ["", "", self.sova.url, KEY, self.d, "", "", "", "", ""]
-        t = sokol(self.exe, "setup", lines=first + ["n"], code=1)
-        self.assertIn("Nič ni bilo spremenjeno", t)
-        self.assertIsNone(service())
-        t = sokol(self.exe, "setup", lines=first + ["d", "d"])
-        self.assertIn("SOVA ne odgovarja", t)
-        self.assertEqual(service()[0], 4)
+    def test_14_keeping_the_settings(self):
+        """Another port because the usual one is taken; uninstall from the downloaded file keeps the settings and the password, and the next setup shows no code."""
+        other = socket.socket()
+        other.bind(("0.0.0.0", 8098))
+        other.listen()
+        t = sokol(self.exe, "setup")
+        self.assertIn(":8198/#nastavitve", t)
+        page = Admin(8198).begin(code_of(t))
+        typed(page("browse", path=self.d)["command"], ["d"])
+        page.save([self.d])
+        until(lambda: ask(8198, "/api/search", {"q": "ponudba"})[1]["found"] == 1, 10)
+        self.assertIn("že uporablja drug program", sokol(self.exe, "setup", "8098", code=1))
+        self.assertEqual(service()[0], 4, "the old one goes on")
+        other.close()
         t = sokol(self.exe, "uninstall", lines=["d", "n"])
         self.assertIn("ostali", t)
         self.assertIsNone(service())
         self.assertFalse(os.path.exists(PROGRAM))
-        self.assertTrue(os.path.exists(DATA + "\\settings.json"))
+        self.assertTrue(os.path.exists(DATA + "\\nastavitve\\settings.json"))
         self.assertNotRegex(cmd("icacls", self.d), "Sokol|" + SID)
-        # and again, with the kept settings and Enter; one more question because of SOVA, one because of the right
-        self.sova.on()
-        self.sova.live.clear()
-        sokol(self.exe, "setup", lines=[""] * 9 + ["d"])
-        same(self.sova, self.d, 20)
-        sokol(self.exe, "uninstall", lines=["d", "d"])
-        self.nothing_left()
-
-
-    def test_15_only_the_search(self):
-        """Without SOVA at all, on another port; then the search is switched off and SOVA is on."""
-        t = sokol(self.exe, "setup", lines=["", "8123", "", self.d, "", "", "", "d"])
-        self.assertIn("Naslov za okno SOKOL: " + os.environ["COMPUTERNAME"] + ":8123", t)
-        self.assertNotIn("stik s SOVO", t)
+        t = sokol(self.exe, "setup", code=1)             # the right was taken back, and it says so
+        self.assertNotIn("Koda:", t)
+        typed(Admin(8198).enter()("get")["folders"][0]["command"], ["d"])
+        until(lambda: ask(8198, "/api/search", {"q": "ponudba"})[1]["found"] == 1, 70)
+        sokol(self.exe, "setup", "8123")
+        self.assertNotIn(":8198/", cmd("netsh", "http", "show", "urlacl"))
         until(lambda: ask(8123, "/api/search", {"q": "ponudba"})[1]["found"] == 1, 10)
-        t = sokol(self.exe, "setup", lines=["n", self.sova.url, KEY, "", "", "", ""])
-        self.assertIn("Iskanje je izklopljeno", t)
-        same(self.sova, self.d, 20)
-        self.assertNotIn(":8123", cmd("netsh", "http", "show", "urlacl"))
-        self.assertRaises(OSError, ask, 8123, "/api/state", {})
         sokol(self.exe, "uninstall", lines=["d", "d"])
         self.nothing_left()
 

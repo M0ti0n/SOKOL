@@ -504,9 +504,17 @@ namespace Sokol.Pc
         {
             var m = new Popup();
             m.Add("Nastavitve…", "gear", () => AskSettings());
+            m.Add("Nastavitve strežnika…", "open", ServerSettings).Enabled = server != null;
             m.Line();
             m.Add("O programu", "info", About);
             m.Once(at);
+        }
+
+        /// <summary>They are on the page of the server, for the browser.</summary>
+        void ServerSettings()
+        {
+            try { using (Process.Start(new ProcessStartInfo(server.Page + "/#nastavitve") { UseShellExecute = true })) { } left.Text = "Odpiram brskalnik …"; }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception || e is FileNotFoundException) { Question.Tell(this, "Brskalnika ne morem odpreti", server.Page, "Odpri ga sam in vpiši ta naslov."); }
         }
 
         async void About()
@@ -729,7 +737,7 @@ namespace Sokol.Pc
         {
             if (f == null) return false;
             if (f.Full.Length > 0) return true;
-            Question.Tell(this, "Tega ne morem odpreti", "", "Strežnik ne ve, kako se ta mapa odpre na tvojem računalniku. Na strežniku zaženi »sokol setup« in vpiši pot do mape na drugih računalnikih.");
+            Question.Tell(this, "Tega ne morem odpreti", "", "Strežnik ne ve, kako se ta mapa odpre na tvojem računalniku. Skrbnik jo vpiše v nastavitvah strežnika (klikni sokola levo zgoraj).");
             return false;
         }
 

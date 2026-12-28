@@ -10,43 +10,78 @@ static class Quick
     public static int Ms(double ms) => (int)(ms / By);
 }
 
-/// <summary>The running program: one thread for each folder, one for its sending, and the status file.</summary>
+/// <summary>The folders that are on the list now, with what was chosen for them. A new choice makes a new one; a request keeps the one it began with.</summary>
+sealed record Shift(Settings Settings, Folder[] Folders, Sender?[] Senders, long Turn, CancellationTokenSource End, List<Thread> Threads);
+
+/// <summary>The running program: one thread for each folder, one for its sending, the page, and the status file.</summary>
 static class App
 {
-    public const string Version = "0.3.0";
+    public const string Version = "0.4.0";
     static readonly CancellationTokenSource stop = new();
     static readonly List<Thread> threads = [];
-    static readonly List<(Folder F, Sender? S)> parts = [];
+    static readonly Lock changing = new();
+    static volatile Shift now = new(new(), [], [], 0, new(), []);
+    [ThreadStatic] static CancellationTokenSource? mine;       // of the shift that this thread works for
     static Web? web;
     static readonly DateTime started = DateTime.UtcNow;
 
-    public static CancellationToken Stopping => stop.Token;
+    public static Shift Now => now;
+
+    /// <summary>For a thread of a folder: when its shift ends. For all others: when the program ends.</summary>
+    public static CancellationToken Stopping => (mine ?? stop).Token;
 
     /// <summary>Waits, but not when the program has to end.</summary>
-    public static void Sleep(double seconds) => stop.Token.WaitHandle.WaitOne(Quick.Ms(seconds * 1000));
+    public static void Sleep(double seconds) => Stopping.WaitHandle.WaitOne(Quick.Ms(seconds * 1000));
 
-    public static void Start(Settings s, string key)
+    public static void Start(Settings s)
     {
-        foreach (var r in s.Roots)
-        {
-            var f = new Folder(r, s);
-            var x = s.Url.Length > 0 ? new Sender(f, s.Url, key) : null;
-            parts.Add((f, x));
-            Go("folder " + r.Name, f.Run);
-            if (x != null) Go("sender " + r.Name, x.Run);
-        }
+        Directory.CreateDirectory(Places.Own);
+        if (!File.Exists(Places.Settings) && File.Exists(Places.Installed) && File.Exists(Places.Old)) s.Save();     // from 0.3.0
+        now = Begin(s, 1);
         if (s.Port != 0)
         {
-            web = new Web(s, [.. parts.Select(p => p.F)]);
-            Go("search", web.Run);
+            web = new Web(s.Port);
+            Go("search", web.Run, threads);
         }
-        Go("status", KeepStatus);
+        Go("status", KeepStatus, threads);
     }
 
-    static void Go(string name, Action work)
+    static Shift Begin(Settings s, long turn)
     {
-        var t = new Thread(() => work()) { IsBackground = true, Name = name };
-        threads.Add(t);
+        string key = s.Url.Length > 0 ? s.PlainKey() : "";
+        var end = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+        Folder[] f = [.. s.Roots.Select(r => new Folder(r, s))];
+        var shift = new Shift(s, f, [.. f.Select(x => s.Url.Length > 0 ? new Sender(x, s.Url, key) : null)], turn, end, []);
+        for (int i = 0; i < f.Length; i++)
+        {
+            Go("folder " + f[i].Name, f[i].Run, shift.Threads, end);
+            if (shift.Senders[i] is { } x) Go("sender " + f[i].Name, x.Run, shift.Threads, end);
+        }
+        return shift;
+    }
+
+    /// <summary>Changes the settings while everything is running. What does not matter for the lists changes at once; otherwise the lists are made again.</summary>
+    public static void Change(Func<Settings, Settings> how)
+    {
+        lock (changing)
+        {
+            var old = now;
+            var s = how(old.Settings.Copy());
+            s.Port = old.Settings.Port;
+            s.Save();
+            var o = old.Settings;
+            if (o.Url == s.Url && o.Key == s.Key && o.Night == s.Night && o.Inside.SequenceEqual(s.Inside) && o.Roots.Select(r => (r.Name, r.Path)).SequenceEqual(s.Roots.Select(r => (r.Name, r.Path)))) { now = old with { Settings = s }; return; }
+            old.End.Cancel();
+            long end = Environment.TickCount64 + 10_000;
+            foreach (var t in old.Threads) t.Join((int)Math.Max(0, end - Environment.TickCount64));
+            now = Begin(s, old.Turn + 1);
+        }
+    }
+
+    static void Go(string name, Action work, List<Thread> list, CancellationTokenSource? shift = null)
+    {
+        var t = new Thread(() => { mine = shift; work(); }) { IsBackground = true, Name = name };
+        list.Add(t);
         t.Start();
     }
 
@@ -56,7 +91,7 @@ static class App
         stop.Cancel();
         web?.Stop();
         long end = Environment.TickCount64 + 5000;
-        foreach (var t in threads) t.Join((int)Math.Max(0, end - Environment.TickCount64));
+        foreach (var t in threads.Concat(now.Threads)) t.Join((int)Math.Max(0, end - Environment.TickCount64));
     }
 
     static void KeepStatus()
@@ -65,10 +100,10 @@ static class App
         int age = 0;
         while (true)
         {
-            string now = Status();
-            if (now != last || ++age >= 15)
+            string said = Status();
+            if (said != last || ++age >= 15)
             {
-                try { WriteFile(Places.Status, "{\"updated\":\"" + DateTime.UtcNow.ToString("O") + "\"," + now[1..]); (last, age) = (now, 0); }
+                try { WriteFile(Places.Status, "{\"updated\":\"" + DateTime.UtcNow.ToString("O") + "\"," + said[1..]); (last, age) = (said, 0); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }     // somebody is reading it: next time
             }
             if (stop.Token.WaitHandle.WaitOne(2000)) return;
@@ -82,8 +117,9 @@ static class App
         File.Move(path + ".new", path, true);
     }
 
-    static string Status()
+    public static string Status()
     {
+        var shift = now;
         using var m = new MemoryStream();
         using (var w = new Utf8JsonWriter(m, new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
         {
@@ -95,9 +131,11 @@ static class App
             Time("started", started);
             w.WriteNumber("port", web?.Port ?? 0);
             if (web != null) Bad("searchTrouble", web.Trouble);
+            w.WriteBoolean("password", shift.Settings.Password.Length > 0);
             w.WriteStartArray("folders");
-            foreach (var (f, s) in parts)
+            for (int i = 0; i < shift.Folders.Length; i++)
             {
+                var (f, s) = (shift.Folders[i], shift.Senders[i]);
                 w.WriteStartObject();
                 w.WriteString("name", f.Name);
                 w.WriteString("path", f.Path);

@@ -1,8 +1,8 @@
 """The search: what it finds, in which order, while files change, and what it refuses. Run: python tests/test_search.py"""
-import json, os, random, socket, sys, tempfile, threading, time, unittest
+import hashlib, json, os, random, socket, sys, tempfile, threading, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from helper import Sokol, ask, expected, free_port, remove, same, until, write
+from helper import HOME, OPENER, Admin, Sokol, ask, expected, free_port, remove, same, until, write
 from sova import Sova
 
 
@@ -10,7 +10,7 @@ class Base(unittest.TestCase):
     sova = None
 
     def setUp(self):
-        self.top = os.path.realpath(tempfile.mkdtemp(prefix="sokol-search-"))
+        self.top = os.path.realpath(tempfile.mkdtemp(prefix="sokol-search-", dir=HOME))
         self.d = os.path.join(self.top, "Narocila")
         os.mkdir(self.d)
         self.port = free_port()
@@ -188,7 +188,8 @@ class Refusing(Base):
         self.assertEqual(self.ask("/mcp", {}, headers={"Origin": "null"})[0], 403)
         self.assertEqual(self.ask("/api/search", method="GET")[0], 405)
         self.assertEqual(self.ask("/mcp", method="GET")[0], 405)
-        for path in ("/", "/a.dwg", "/api/files", "/api/search/../../a.dwg", "/C:/Windows/win.ini"):
+        self.assertEqual(self.ask("/")[0], 405)
+        for path in ("/a.dwg", "/api/files", "/api/search/../../a.dwg", "/C:/Windows/win.ini"):
             self.assertEqual(self.ask(path)[0], 404, path)
         for bad in (b"", b"{", b"[]", b"7", b'{"q": 7}', b'{"q": "a", "kind": "exe"}', b'{"q": "a", "sort": "x"}', b'{"q": "a", "limit": "x"}', b'{"q": "a", "desc": 1}', b'{"q": "a", "hide": "bak"}', b'{"q": "a", "hide": [7]}', b'{"q": "a", "hide": [""]}',
                     b'{"q": "a", "hide": [%s]}' % b",".join([b'"bak"'] * 101), b"\xff\xfe"):
@@ -259,6 +260,92 @@ class Refusing(Base):
         self.assertIsNone(s.p.poll())
         other.server_close()
         until(lambda: self.ask("/api/state")[0] == 200, 20, "goes on by itself")
+
+
+class Settings(Base):
+    """Who may change the settings of the server, and what cannot be chosen."""
+
+    def setUp(self):
+        super().setUp()
+        write(self.p("a.dwg"))
+        self.s = Sokol(self.d, "", start=False, quick=20)
+        self.addCleanup(self.s.stop)
+        os.remove(os.path.join(self.s.dir, "settings.json"))
+        with open(os.path.join(self.s.dir, "install.json"), "w") as f:
+            json.dump({"port": self.port, "code": hashlib.sha256(b"SOKOL code ABCDE23456").hexdigest().upper(), "grants": []}, f)
+        self.s.start()
+        until(lambda: self.ask("/api/state")[0] == 200, 20, "ready")
+        self.a = Admin(self.port)
+
+    def test_only_with_the_password(self):
+        for do in ("get", "browse", "look", "sova", "save", "password", "leave", "nic"):
+            self.assertEqual(self.a.raw(do, path="/", folders=[])[0], 401, do)
+        self.assertEqual(self.a.raw("enter", password="")[0], 422)
+        self.a.begin("abcde-23456")
+        self.assertEqual(self.a.raw("nic")[0], 400)
+        for body in (b"", b"[]", b"1", b'{"do":1}', b'{"do":["get"]}', b'{"do":"save"}', b'{"do":"save","folders":1}'):
+            self.assertIn(self.ask("/api/admin", body, headers={"X-Sokol-Session": self.a.session})[0], (400, 422), body)
+        self.a("leave")
+        self.assertEqual(self.a.raw("get")[0], 401)
+        with open(os.path.join(self.s.dir, "nastavitve", "settings.json")) as f:
+            self.assertNotIn("skrivnost", f.read())
+        self.assertNotIn("skrivnost", self.s.log())
+
+    def test_guessing_is_slow(self):
+        self.a.begin("ABCDE23456")
+        b = Admin(self.port)
+        codes = [b.raw("enter", password=f"narobe {i}")[1]["error"] for i in range(6)]
+        self.assertTrue(all("ni pravo" in x for x in codes[:5]), codes)
+        self.assertIn("Počakaj", codes[5])
+        self.assertIn("Počakaj", b.raw("enter", password="skrivnost")[1]["error"])
+        time.sleep(3.2)                                                  # a minute, twenty times shorter here
+        b.enter()
+
+    def test_other_pages_cannot_do_it(self):
+        me = f"127.0.0.1:{self.port}"
+        self.assertEqual(self.a.raw("state", {"Origin": "http://" + me})[0], 200)
+        for h in ({"Origin": "http://example.com"}, {"Origin": "null"}, {"Origin": "https://" + me}, {"Origin": "http://example.com:%d" % self.port, "Host": "example.com:%d" % self.port}, {"Origin": "http://streznik.example.com", "Host": "streznik.example.com"}):
+            self.assertEqual(self.a.raw("state", h)[0], 403, h)
+        self.assertEqual(self.a.raw("state", {"Origin": "http://streznik:8098", "Host": "streznik:8098"})[0], 200)
+        with OPENER.open(f"http://{me}/", timeout=10) as r:
+            self.assertIn("frame-ancestors 'none'", r.headers["Content-Security-Policy"])
+            self.assertIn("SOKOL", r.read().decode())
+        self.assertEqual([self.ask(x, method="GET")[0] for x in ("/sokol.js", "/index.html", "/../install.json", "/api/admin")], [200, 404, 404, 405])
+
+    def test_changes_while_it_runs(self):
+        """Other folders, then only another way to open them: the search has them at once, and the number of the change says so."""
+        a = self.a.begin("ABCDE23456")
+        self.assertEqual(self.ask("/api/search", {"q": "a"})[1]["folders"], [])
+        a.save([{"path": self.d, "share": ""}])
+        until(lambda: self.find("a") == ["a.dwg"], 10)
+        n = self.ask("/api/state")[1]["change"]
+        e = os.path.join(self.top, "Druga")
+        write(os.path.join(e, "b.dwg"))
+        a.save([{"path": self.d, "share": "N:\\"}, {"path": e, "share": ""}])
+        until(lambda: self.find("b") == ["b.dwg"] and self.find("a") == ["a.dwg"], 10)
+        self.assertNotEqual(self.ask("/api/state")[1]["change"], n)
+        self.assertEqual([x["name"] for x in a("get")["folders"]], ["narocila", "druga"])
+        self.assertIn("prekriva", a.raw("save", url="", night="02:00", inside=[], folders=[{"path": self.top}, {"path": e}])[1]["error"])
+        write(self.p("c.dwg"))
+        until(lambda: self.find("c") == ["c.dwg"], 10, "still watched")
+        a.save([e])
+        until(lambda: self.find("") == ["b.dwg"], 10)
+        self.s.stop()
+        self.s.start()
+        until(lambda: self.ask("/api/search", {"q": ""})[0] == 200 and self.find("") == ["b.dwg"], 20, "kept")
+        self.a.enter()
+
+    def test_old_key_does_not_go_to_a_new_address(self):
+        a = self.a.begin("ABCDE23456")
+        x, y = Sova("sova_stari"), Sova("sova_novi")
+        a.save([{"path": self.d, "share": ""}], url=x.url, key="sova_stari")
+        until(lambda: x.files("narocila"), 10)
+        code, said = a.raw("sova", url=y.url, key="")
+        self.assertEqual((code, y.requests), (422, []))
+        self.assertIn("vpiši tudi ključ", said["error"])
+        a.save(url=y.url, key="sova_novi")
+        until(lambda: y.files("narocila"), 10)
+        self.assertNotIn("sova_", json.dumps(a("get")))
 
 
 class Stuck(Base):

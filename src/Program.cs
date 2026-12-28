@@ -6,8 +6,10 @@ const string help = """
     SOKOL pozna imena datotek na tem strežniku: išče po njih, risbe pa sproti sporoča SOVI.
 
       sokol check       prešteje datoteke v mapi; ničesar ne pošlje (za prvi preizkus)
-      sokol setup       namesti, spremeni nastavitve ali posodobi
-      sokol status      pokaže, ali vse deluje
+      sokol setup       namesti ali posodobi; vse drugo nastaviš na strani v brskalniku
+      sokol status      pokaže, ali vse deluje, in naslov strani
+      sokol allow       dovoli gledati mapo, ki je storitev ne sme videti
+      sokol password    nova koda, če je kdo pozabil geslo za nastavitve
       sokol uninstall   odstrani; datotek se ne dotakne
     """;
 
@@ -21,8 +23,7 @@ if (command == "service")                                      // started by Win
     AppDomain.CurrentDomain.UnhandledException += (_, e) => Log.Problem($"SOKOL se je nepričakovano končal: {e.ExceptionObject}");
     bool ran = Service.Run(() =>
     {
-        var s = Settings.Load(Places.Settings);
-        App.Start(s, s.Key.Length > 0 ? Secret.Show(s.Key) : "");
+        App.Start(Settings.Now());
         Log.Mile($"SOKOL {App.Version} teče.");
     });
     if (!ran) Console.WriteLine("Ta ukaz uporablja samo Windows. Poskusi: sokol status");
@@ -36,7 +37,7 @@ if (command == "console" && args.Length == 2)                  // for the tests 
     Log.Console = true;
     using var end = new ManualResetEventSlim();
     Console.CancelKeyPress += (_, e) => { e.Cancel = true; end.Set(); };
-    App.Start(Settings.Load(Places.Settings), Environment.GetEnvironmentVariable("SOKOL_KEY") ?? "");
+    App.Start(Settings.Now());
     end.Wait();
     App.Stop();
     return 0;
@@ -56,7 +57,9 @@ try
 {
     switch (command)
     {
-        case "setup": return Setup.Install();
+        case "setup": return Setup.Install(args[1..]);
+        case "allow": return Setup.Allow(args[1..]);
+        case "password": return Setup.Password();
         case "status": return Setup.Status();
         case "check": return Setup.Check(args[1..]);
         case "uninstall": return Setup.Uninstall();
@@ -82,8 +85,8 @@ finally
 static string? Guess(string[] args)
 {
     string typed = args[0].TrimStart('-', '/').ToLowerInvariant();
-    if (typed is "sokol" or "sokol.exe" && args.Length > 1) return args[1].ToLowerInvariant() is "setup" or "status" or "check" or "uninstall" ? args[1].ToLowerInvariant() : null;
-    (string, string)[] words = [("setup", "setup"), ("install", "setup"), ("update", "setup"), ("namesti", "setup"), ("posodobi", "setup"), ("nastavitve", "setup"), ("status", "status"), ("stanje", "status"),
+    if (typed is "sokol" or "sokol.exe" && args.Length > 1) return args[1].ToLowerInvariant() is "setup" or "status" or "check" or "allow" or "password" or "uninstall" ? args[1].ToLowerInvariant() : null;
+    (string, string)[] words = [("setup", "setup"), ("install", "setup"), ("update", "setup"), ("namesti", "setup"), ("posodobi", "setup"), ("allow", "allow"), ("dovoli", "allow"), ("password", "password"), ("geslo", "password"), ("koda", "password"), ("status", "status"), ("stanje", "status"),
         ("check", "check"), ("preveri", "check"), ("uninstall", "uninstall"), ("remove", "uninstall"), ("odstrani", "uninstall")];
     var (word, meant) = words.MinBy(x => Far(typed, x.Item1));
     return Far(typed, word) <= (word.Length > 5 ? 2 : 1) ? meant : null;

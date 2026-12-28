@@ -44,7 +44,7 @@ sealed class LinuxWeb(Web web) : IHttpApplication<HttpContext>
             catch (Exception e) when (e is IOException or System.Net.Sockets.SocketException or InvalidOperationException)
             {
                 web.Trouble.Say(e.InnerException is AddressInUseException
-                    ? $"Vrata {web.Port} že uporablja drug program. Zaženi »sudo sokol setup« in izberi druga."
+                    ? $"Vrata {web.Port} že uporablja drug program. Drugo številko izbere ukaz, na primer: sudo sokol setup {web.Port + 100}"
                     : $"Iskanje na vratih {web.Port} ne dela: {e.Message}");
             }
             App.Sleep(wait);
@@ -59,34 +59,33 @@ sealed class LinuxWeb(Web web) : IHttpApplication<HttpContext>
     public async Task ProcessRequestAsync(HttpContext c)
     {
         var r = c.Request;
-        c.Response.Headers.CacheControl = "no-store";
-        c.Response.Headers.XContentTypeOptions = "nosniff";
-        int code;
-        byte[]? answer = null;
+        Web.Out o;
         try
         {
             string path = r.Path.Value ?? "";
-            if (r.Headers.ContainsKey("Origin") || !Linux.Near(c.Connection.RemoteIpAddress)) code = 403;
-            else if (!Web.Known(path)) code = 404;
-            else if (r.Method != "POST") { c.Response.Headers.Allow = "POST"; code = 405; }
+            string? Header(string n) => r.Headers.TryGetValue(n, out var v) ? v.ToString() : null;
+            if (!Linux.Near(c.Connection.RemoteIpAddress)) o = new(403);
+            else if (Web.Before(r.Method, path, Header) is { } done) o = done;
             else
             {
                 using var late = new CancellationTokenSource(TimeSpan.FromSeconds(Web.MostSeconds));
                 using var _ = late.Token.Register(c.Abort);
                 var body = await Web.Read(r.Body, r.ContentLength ?? -1);
                 late.CancelAfter(Timeout.Infinite);
-                (code, answer) = body == null ? (413, null) : web.Work(path, n => r.Headers.TryGetValue(n, out var v) ? v.ToString() : null, body);
+                o = body == null ? new(413) : web.Work(path, Header, body, c.Connection.RemoteIpAddress);
             }
         }
-        catch (Microsoft.AspNetCore.Http.BadHttpRequestException e) { code = e.StatusCode; }
+        catch (Microsoft.AspNetCore.Http.BadHttpRequestException e) { o = new(e.StatusCode); }
         catch (Exception e) when (e is IOException or OperationCanceledException) { return; }       // the other side has gone, or was too slow
-        catch (Exception e) { Log.Info($"Iskanje: nepričakovana napaka: {e.GetType().Name}: {e.Message}"); (code, answer) = (500, null); }
+        catch (Exception e) { Log.Info($"Iskanje: nepričakovana napaka: {e.GetType().Name}: {e.Message}"); o = new(500); }
 
-        c.Response.StatusCode = code;
+        c.Response.StatusCode = o.Code;
+        foreach (var (name, value) in Web.Headers(o)) c.Response.Headers[name] = value;
+        var answer = o.Body;
         c.Response.ContentLength = answer?.Length ?? 0;
         if (answer?.Length > 0)
         {
-            c.Response.ContentType = "application/json; charset=utf-8";
+            c.Response.ContentType = o.Type;
             try { await c.Response.Body.WriteAsync(answer); }
             catch (Exception e) when (e is IOException or OperationCanceledException) { }
         }

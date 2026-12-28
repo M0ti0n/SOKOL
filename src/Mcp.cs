@@ -7,7 +7,7 @@ namespace Sokol;
 /// The search for AI, by the Model Context Protocol. Two generations: 2026-07-28, where every request stands alone, and the ones before it, which begin with "initialize".
 /// One tool, only reading.
 /// </summary>
-sealed class Mcp(Web web, Func<string, string?> headers)
+sealed class Mcp(Func<string, string?> headers)
 {
     const string Now = "2026-07-28";
     static readonly string[] Before = ["2025-11-25", "2025-06-18", "2025-03-26"];
@@ -174,13 +174,13 @@ sealed class Mcp(Web web, Func<string, string?> headers)
         if (Part("kind") is { } k) kind = (k.ValueKind == JsonValueKind.String ? Kinds.Parse(k.GetString()!) : null) ?? throw new Bad(200, -32602, "kind must be one of: any, folder, cad, step, pdf, picture, office");
         int limit = 50;
         if (Part("limit") is { } l) limit = l.ValueKind == JsonValueKind.Number && l.TryGetDouble(out double x) ? (int)Math.Clamp(x, 1, 200) : throw new Bad(200, -32602, "limit must be a number from 1 to 200");
-        var (list, hits) = web.Find(q.GetString()!, kind, Order.Best, false, limit);
+        var (s, list, hits) = Web.Find(q.GetString()!, kind, Order.Best, false, limit);
         var t = new StringBuilder();
         t.Append($"Found: {hits.Found}{(hits.Found > list.Count ? $", the first {list.Count} are here" : "")}. Files on the list: {hits.Total}.{(hits.Listing ? " The list is still being made, so something may be missing." : "")}\n");
         foreach (var h in list)
         {
-            string full = web.Full(h);
-            t.Append(full.Length > 0 ? full : web.NameOf(h.Folder) + "/" + h.Path);
+            string full = Web.Full(s, h);
+            t.Append(full.Length > 0 ? full : s.Roots[h.Folder].Name + "/" + h.Path);
             t.Append(h.IsDir ? "  (folder)\n" : $"  ({h.Size} bytes, {Web.Time(h.Time)})\n");
         }
         w.WriteStartArray("content");

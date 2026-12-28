@@ -253,7 +253,7 @@ sealed class Folder
     string GoneText => $"Mape {Path} ni. Preveri, ali je disk priključen in ali se mapa še tako imenuje.";
     string EmptyText => $"Mapa {Path} je prazna. To ne šteje kot izbrisane risbe. Preveri, ali je pravi disk priključen.";
     string BrokenText => $"{(OperatingSystem.IsWindows() ? "Windows" : "Linux")} je nehal sporočati spremembe v mapi {Path}. Seznam se sam preveri znova.";
-    string DeniedText => $"SOKOL ne sme brati mape {Path}. Zaženi »{(OperatingSystem.IsWindows() ? "" : "sudo ")}sokol setup«, ki ponudi pravico za branje.";
+    string DeniedText => $"SOKOL ne sme brati mape {Path}. Na strežniku zaženi ukaz, ki ga kaže stran z nastavitvami, ali »{(OperatingSystem.IsWindows() ? "" : "sudo ")}sokol allow« s to mapo.";
     string FewText => $"Linux ne dovoli spremljati toliko map, kot jih je v mapi {Path}. Seznam zato pregledam vsakih 10 minut. Mejo dvigne ukaz »sudo sokol setup«.";
 
     /// <summary>Makes one folder on the list the same as on the disk. New folders come to "found". Returns the number of differences.</summary>

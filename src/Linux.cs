@@ -10,7 +10,7 @@ namespace Sokol;
 /// <summary>What is different on a Linux server: the service (systemd), its account, rights, the firewall, Samba. For Windows the same is in Service.cs and Setup.cs.</summary>
 static partial class Linux
 {
-    public const string Account = "sokol", Program = "/opt/sokol", Data = "/etc/sokol", Logs = "/var/log/sokol";
+    public const string Account = "sokol", Program = "/opt/sokol", Data = "/etc/sokol", Logs = "/var/log/sokol", Own = "/var/lib/sokol";
     const string Unit = "/etc/systemd/system/sokol.service", Link = "/usr/local/bin/sokol", Limit = "/etc/sysctl.d/60-sokol.conf", Mark_ = "SOKOL service";
     const int Watches = 524_288;
 
@@ -67,8 +67,7 @@ static partial class Linux
         using var b = PosixSignalRegistration.Create(PosixSignal.SIGINT, x => { x.Cancel = true; end.Set(); });
         try
         {
-            var s = Settings.Load(Places.Settings);
-            App.Start(s, s.Key.Length > 0 ? Secret.Show(s.Key) : "");
+            App.Start(Settings.Now());
         }
         catch (Exception e)
         {
@@ -98,7 +97,7 @@ static partial class Linux
 
     public static void Stop() { if (State() is { State: not 1 }) Must("systemctl", "stop", "sokol.service"); }
 
-    /// <summary>The account can do nothing and cannot sign in. The program sees the whole disk only for reading, and writes only its log.</summary>
+    /// <summary>The account can do nothing and cannot sign in. The program sees the whole disk only for reading, and writes only its log and what is chosen on the page.</summary>
     static string UnitText => $"""
         # Made by "sokol setup". Changes here are lost with the next setup; use "systemctl edit sokol" for your own.
         [Unit]
@@ -117,6 +116,8 @@ static partial class Linux
         Environment=DOTNET_EnableDiagnostics=0
         LogsDirectory=sokol
         LogsDirectoryMode=0750
+        StateDirectory=sokol
+        StateDirectoryMode=0700
         UMask=0027
         Nice=5
         IOSchedulingClass=best-effort
@@ -164,7 +165,7 @@ static partial class Linux
         if (User(Account) is { } u && !(u.Length > 4 && u[4].StartsWith(Mark_))) MakeAccount();      // says why not
     }
 
-    /// <summary>Program, account, folders and the service. The service may read the settings and write only its log.</summary>
+    /// <summary>Program, account, folders and the service. The service may read what the setup decided, and writes only its log and its own settings.</summary>
     public static void Copy(string me, bool same)
     {
         MakeAccount();
@@ -188,7 +189,7 @@ static partial class Linux
         Must("systemctl", "enable", "--quiet", "sokol.service");
     }
 
-    /// <summary>The settings hold the key: root writes them, the service reads them, nobody else.</summary>
+    /// <summary>Root writes it, the service reads it, nobody else.</summary>
     public static void OnlyService(string file)
     {
         if (User(Account) == null) return;                     // comes with the account
@@ -220,34 +221,51 @@ static partial class Linux
 
     static readonly string[] Useless = ["/proc", "/sys", "/dev", "/run", "/tmp", "/var/tmp"];
 
-    /// <summary>The real path, or null after saying why it cannot be used.</summary>
-    public static string? GoodFolder(string p, List<Root> have)
+    /// <summary>The real path, or null and why it cannot be used.</summary>
+    public static string? GoodFolder(string p, List<Root> have, out string why)
     {
-        string? Bad(string why) { Console.WriteLine("  " + why); return null; }
-        if (p.StartsWith("\\\\") || p.StartsWith("//")) return Bad("To je omrežna pot. Vpiši pot, kot jo ima ta strežnik sam, na primer /srv/Narocila");
-        if (!p.StartsWith('/')) return Bad("Vnesi celo pot na tem strežniku. Začne se s poševnico, na primer /srv/Narocila");
+        string said = "";
+        string? good = Look(p, have, ref said);
+        why = said;
+        return good;
+    }
+
+    static string? Look(string p, List<Root> have, ref string why)
+    {
+        static string? Bad(string what, out string why) { why = what; return null; }
+        if (p.StartsWith("\\\\") || p.StartsWith("//")) return Bad("To je omrežna pot. Vpiši pot, kot jo ima ta strežnik sam, na primer /srv/Narocila", out why);
+        if (!p.StartsWith('/')) return Bad("Vnesi celo pot na tem strežniku. Začne se s poševnico, na primer /srv/Narocila", out why);
         p = Path.GetFullPath(p);
-        if (File.Exists(p)) return Bad($"{p} je datoteka. Vpiši mapo.");
-        if (!Directory.Exists(p)) return Bad($"Mape {p} ni. Preveri črkovanje; velike in male črke so pomembne.");
+        if (File.Exists(p)) return Bad($"{p} je datoteka. Vpiši mapo.", out why);
+        if (Mark(p, out bool denied) == null && denied) { foreach (var x in have) if (Under(p, x.Path) || Under(x.Path, p)) return Bad($"Ta mapa se prekriva z mapo {x.Path}.", out why); return p; }     // it can be chosen, and then allowed
+        if (!Directory.Exists(p)) return Bad($"Mape {p} ni. Preveri črkovanje; velike in male črke so pomembne.", out why);
         if (Run("realpath", "-e", "--", p) is (0, var real, _) && real.TrimEnd('\n') is { Length: > 0 } r) p = r;
-        if (p == "/" || Useless.Any(x => Under(p, x))) return Bad($"{p} pripada sistemu. Vpiši mapo z datotekami.");
+        if (p == "/" || Useless.Any(x => Under(p, x))) return Bad($"{p} pripada sistemu. Vpiši mapo z datotekami.", out why);
         try
         {
-            if (new DriveInfo(p).DriveType == DriveType.Network) return Bad("Ta mapa je z drugega računalnika. SOKOL mora teči na strežniku, na katerem so datoteke, sicer ne izve za spremembe.");
+            if (new DriveInfo(p).DriveType == DriveType.Network) return Bad("Ta mapa je z drugega računalnika. SOKOL mora teči na strežniku, na katerem so datoteke, sicer ne izve za spremembe.", out why);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
-        foreach (var x in have) if (Under(p, x.Path) || Under(x.Path, p)) return Bad($"Ta mapa se prekriva z mapo {x.Path}.");
+        foreach (var x in have) if (Under(p, x.Path) || Under(x.Path, p)) return Bad($"Ta mapa se prekriva z mapo {x.Path}.", out why);
         return p;
     }
 
-    static bool Under(string p, string top) => p == top || top == "/" || p.StartsWith(top + "/", StringComparison.Ordinal);
+    public static bool Under(string p, string top) => p == top || top == "/" || p.StartsWith(top + "/", StringComparison.Ordinal);
 
-    /// <summary>How Windows computers open this folder, from the shares of Samba. The nearest one is the best. Empty: it is not shared.</summary>
-    public static string ShareOf(string path)
+    /// <summary>Where one can begin to look for a folder: what is shared, where people usually put files, and everything.</summary>
+    public static IEnumerable<(string, string)> Beginnings()
     {
+        foreach (var (share, at) in Shares()) if (Directory.Exists(at)) yield return ($"{at}  (v skupni rabi: {share})", at);
+        foreach (string d in (string[])["/srv", "/home", "/mnt", "/media", "/data", "/opt"]) if (Directory.Exists(d)) yield return (d, d);
+        yield return ("/  (ves strežnik)", "/");
+    }
+
+    /// <summary>What Samba shares.</summary>
+    static List<(string Share, string Path)> Shares()
+    {
+        var l = new List<(string, string)>();
         string text = Run("testparm", "-s") is (0, var o, _) ? o : File.Exists("/etc/samba/smb.conf") ? File.ReadAllText("/etc/samba/smb.conf") : "";
-        string best = "", share = "";
-        int length = 0;
+        string share = "";
         foreach (string line in text.Split('\n').Select(x => x.Trim()))
         {
             if (line.StartsWith('[') && line.EndsWith(']')) { share = line[1..^1]; continue; }
@@ -255,17 +273,24 @@ static partial class Linux
             if (cut < 0 || line[0] is '#' or ';' || !line[..cut].Trim().Equals("path", StringComparison.OrdinalIgnoreCase) || share.ToLowerInvariant() is "" or "global" or "homes" or "printers" || share.EndsWith('$')) continue;
             string at = line[(cut + 1)..].Trim().Trim('"');
             if (Run("realpath", "-e", "--", at) is (0, var real, _)) at = real.TrimEnd('\n');
-            if (at.Length <= length || !at.StartsWith('/') || !Under(path, at)) continue;
-            string rest = path[at.Length..].Trim('/').Replace('/', '\\');
-            (best, length) = ($@"\\{Environment.MachineName.ToUpperInvariant()}\{share}" + (rest.Length > 0 ? "\\" + rest : ""), at.Length);
+            if (at.StartsWith('/')) l.Add((share, at));
         }
-        return best;
+        return l;
+    }
+
+    /// <summary>How Windows computers open this folder. The nearest share is the best. Empty: it is not shared. With the number of the server, because Windows computers often do not find a Linux server by its name.</summary>
+    public static string ShareOf(string path)
+    {
+        var (share, at) = Shares().Where(s => Under(path, s.Path)).OrderByDescending(s => s.Path.Length).FirstOrDefault();
+        if (share == null) return "";
+        string rest = path[at.Length..].Trim('/').Replace('/', '\\');
+        return $@"\\{(Address() is { Length: > 0 } a ? a : Environment.MachineName.ToUpperInvariant())}\{share}" + (rest.Length > 0 ? "\\" + rest : "");
     }
 
     // ---- rights -------------------------------------------------------------------------------------------------------
 
-    // A right that was given: Group is the name of a group, "" for the names in the whole folder (ACL), ":x" for only going through a folder above it (ACL).
-    const string Through = ":x";
+    // A right that was given: Group is the name of a group, "" for the names in the whole folder (ACL), ":x" for only going through a folder above it, ":r" for the names in one folder only (ACL).
+    const string Through = ":x", One = ":r";
 
     public static bool Needed(Grant g, List<Root> roots) => roots.Any(r => Under(r.Path, g.Path));
 
@@ -281,24 +306,41 @@ static partial class Linux
     static string[] GiveCommand(Grant g) => g.Group switch
     {
         Through => ["setfacl", "-m", $"u:{Account}:--x", g.Path],
+        One => ["setfacl", "-m", $"u:{Account}:r-x", g.Path],
         "" => ["find", g.Path, "-type", "d", "-exec", "setfacl", "-m", $"u:{Account}:r-x,d:u:{Account}:r-x", "{}", "+"],
         _ => ["usermod", "-aG", g.Group, Account],
     };
 
-    /// <summary>Asks for what is missing and gives it. The service must be stopped; it gets the rights of its account when it starts.</summary>
-    public static bool Allow(Root r, Settings s)
+    /// <summary>Gives the service what is missing for one folder, after asking. Says whether the service has to begin anew: a group counts only from its next start.</summary>
+    public static bool Allow(string path, Installation i, out bool again)
     {
-        for (int i = 0; i < 20 && Stopper(r.Path) is { } at; i++)
+        again = false;
+        bool Give(Grant g, ref bool again)
         {
-            var g = Choose(at, at == r.Path);
-            if (g == null) return false;
-            if (!Command(GiveCommand(g.Value))) { Console.WriteLine("  Ni uspelo. Zgoraj piše, zakaj."); return false; }
-            s.Grants.Add(g.Value);
-            s.Save(Places.Settings);
-            if (Stopper(r.Path) == at) { Console.WriteLine($"  Ukaz je uspel, a storitev v mapo {at} še vedno ne sme."); return false; }
+            if (!Command(GiveCommand(g))) { Console.WriteLine("  Ni uspelo. Zgoraj piše, zakaj."); return false; }
+            if (!i.Grants.Contains(g)) i.Grants.Add(g);
+            i.Save();
+            again |= g.Group is not ("" or Through or One);
+            return true;
         }
+        for (int n = 0; n < 20 && Stopper(path) is { } at; n++)
+        {
+            if (Choose(at, at == path) is not { } g || !Give(g, ref again)) return false;
+            if (Stopper(path) == at) { Console.WriteLine($"  Ukaz je uspel, a storitev v mapo {at} še vedno ne sme."); return false; }
+        }
+        Console.WriteLine("Preverjam podmape ...");
+        int closed = (Run("runuser", "-u", Account, "--", "find", path, "-type", "d", "(", "!", "-readable", "-o", "!", "-executable", ")", "-prune", "-print")?.Out ?? "").Count(c => c == '\n');
+        if (closed == 0) return true;
+        Console.WriteLine($"  Podmap, ki jih storitev ne sme gledati: {Setup.N(closed)}. Njihovih datotek SOKOL ne bi poznal.");
+        if (Run("setfacl", "--version") == null) { NoAcl(); return true; }
+        var all = new Grant(path, "");
+        Console.WriteLine("  Ta ukaz storitvi dovoli gledati imena v vseh podmapah. Pri novih datotekah bi storitev smela brati tudi vsebino, a SOKOL datotek nikoli ne odpre:");
+        Console.WriteLine("    " + Shown(GiveCommand(all)));
+        if (Ask.Yes("  Ga izvedem?")) Give(all, ref again);
         return true;
     }
+
+    static void NoAcl() => Console.WriteLine("  Natančnejšo pravico omogoči paket »acl«. Namesti ga (sudo apt install acl) in zaženi ta ukaz še enkrat.");
 
     static Grant? Choose(string at, bool self)
     {
@@ -307,28 +349,27 @@ static partial class Linux
         if (mode.HasFlag(UnixFileMode.GroupExecute) && (!self || mode.HasFlag(UnixFileMode.GroupRead)) && Run("stat", "-c", "%G", at) is (0, var o, _) && o.Trim() is not ("root" or "UNKNOWN" or "sudo" or "adm" or "")) group = o.Trim();
         bool acl = Run("setfacl", "--version") != null;
         var ways = new List<(string, Grant)>();
-        if (!self && acl) ways.Add(($"Ta ukaz storitvi dovoli samo pot skozi mapo {at}. Kaj je v njej, ne vidi:", new(at, Through)));
+        if (acl) ways.Add((self ? $"Ta ukaz storitvi dovoli gledati imena v mapi {at}:" : $"Ta ukaz storitvi dovoli samo pot skozi mapo {at}. Kaj je v njej, ne vidi:", new(at, self ? One : Through)));
         if (group.Length > 0) ways.Add(($"Skupina »{group}« v mapo {at} že sme. Ta ukaz storitev doda v skupino; v mapi se nič ne spremeni:", new(at, group)));
-        if (self && acl) ways.Add(("Ta ukaz storitvi dovoli gledati imena v tej mapi in njenih podmapah. Pri novih datotekah bi storitev smela brati tudi vsebino, a SOKOL datotek nikoli ne odpre:", new(at, "")));
         foreach (var (why, g) in ways)
         {
             Console.WriteLine("  " + why);
             Console.WriteLine("    " + Shown(GiveCommand(g)));
-            if (Ask.Yes("  Ga izvedem?")) return g;
+            if (Ask.Yes("  Ga izvedem?", true)) return g;
         }
-        if (!acl) Console.WriteLine("  Natančnejšo pravico omogoči paket »acl«. Namesti ga (sudo apt install acl) in zaženi setup še enkrat.");
+        if (!acl) NoAcl();
         return null;
     }
 
     public static bool TakeBack(Grant g)
     {
-        if (g.Group is not ("" or Through)) return Command(["gpasswd", "-d", Account, g.Group]);
-        if (g.Group == Through) return Command(["setfacl", "-x", "u:" + Account, g.Path]);
+        if (g.Group is not ("" or Through or One)) return Command(["gpasswd", "-d", Account, g.Group]);
+        if (g.Group is Through or One) return Command(["setfacl", "-x", "u:" + Account, g.Path]);
         // New files have taken the right over from their folder, so it is taken from everything.
         return Command(["setfacl", "-R", "-x", "u:" + Account, g.Path]) & Command(["find", g.Path, "-type", "d", "-exec", "setfacl", "-x", "d:u:" + Account, "{}", "+"]);
     }
 
-    public static string TakeShown(Grant g) => Shown(g.Group is "" ? ["setfacl", "-R", "-x", "u:" + Account, g.Path] : g.Group == Through ? ["setfacl", "-x", "u:" + Account, g.Path] : ["gpasswd", "-d", Account, g.Group]);
+    public static string TakeShown(Grant g) => Shown(g.Group is "" ? ["setfacl", "-R", "-x", "u:" + Account, g.Path] : g.Group is Through or One ? ["setfacl", "-x", "u:" + Account, g.Path] : ["gpasswd", "-d", Account, g.Group]);
 
     // ---- the network --------------------------------------------------------------------------------------------------
 

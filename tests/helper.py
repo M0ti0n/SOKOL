@@ -8,6 +8,7 @@ EXE = os.environ.get("SOKOL_EXE") or os.path.join(HERE, "..", "out", "sokol.exe"
 CAD, PAPER = {".dwg", ".dxf", ".step", ".stp"}, {".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff"}
 
 
+HOME = None if WINDOWS else os.path.expanduser("~")          # on Linux /tmp belongs to the system, and nothing in it can be chosen
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -127,9 +128,10 @@ def ask(port, path, body, headers=None, method="POST"):
     try:
         with OPENER.open(r, timeout=30) as a:
             t = a.read()
-            return a.status, json.loads(t) if t else None
+            return a.status, json.loads(t) if t and "json" in a.headers["Content-Type"] else None
     except urllib.error.HTTPError as e:
         t = e.read()
+        e.close()
         return e.code, json.loads(t) if t[:1] == b"{" else None
 
 
@@ -144,3 +146,35 @@ def remove(folder):
         os.chmod(p, stat.S_IWRITE)
         f(p)
     shutil.rmtree(raw(folder), onexc=again)
+
+
+class Admin:
+    """the settings of the server, asked as the page asks for them"""
+
+    def __init__(self, port):
+        self.port, self.session = port, ""
+
+    def raw(self, do, headers=None, **more):
+        return ask(self.port, "/api/admin", {"do": do, **more}, headers={"X-Sokol-Session": self.session, **(headers or {})})
+
+    def __call__(self, do, **more):
+        code, a = self.raw(do, **more)
+        assert code == 200, (do, code, a)
+        return a
+
+    def begin(self, code, password="skrivnost"):
+        self.session = self("begin", code=code, password=password)["session"]
+        return self
+
+    def enter(self, password="skrivnost"):
+        self.session = self("enter", password=password)["session"]
+        return self
+
+    def save(self, folders=None, **change):
+        """what is chosen now, with some of it changed"""
+        now = self("get")
+        have = {x["path"]: x for x in now["folders"]}
+        new = {"url": now["url"], "key": "", "night": now["night"], "inside": now["inside"], "folders": now["folders"], **change}
+        if folders is not None:
+            new["folders"] = [{"path": f, "share": self("look", path=f)["share"], **({"name": have[f]["name"], "share": have[f]["share"]} if f in have else {})} if isinstance(f, str) else f for f in folders]
+        return self("save", **new)

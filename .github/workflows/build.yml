@@ -99,6 +99,12 @@ jobs:
           command -v setfacl || sudo apt-get install -y acl
       - run: sudo SOKOL_EXE="$SOKOL_EXE" PYTHONUNBUFFERED=1 python3 tests/test_linux.py
       - run: python3 tests/test_search.py
+      - name: The page, in Chrome
+        run: |
+          python3 -m venv /tmp/v || (sudo apt-get install -y python3-venv && python3 -m venv /tmp/v)
+          /tmp/v/bin/pip install --quiet playwright==1.66.1
+          /tmp/v/bin/python tests/test_page.py
+        env: { SOKOL_CHROME: chrome }
       - run: python3 tests/test_list.py
 
   list:
@@ -146,7 +152,7 @@ jobs:
       matrix:
         os: [windows-2022, windows-2025]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       SOKOL_EXE: ${{ github.workspace }}\out\sokol.exe
       SOKOL_PC: ${{ github.workspace }}\out\sokol-iskanje.exe
@@ -157,6 +163,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: sokol, path: out }
       - run: python tests/test_pc.py
+      - name: The page, in Chrome
+        run: |
+          pip install --quiet playwright==1.66.1
+          python tests/test_page.py
+        env: { SOKOL_CHROME: chrome }
 
   measure:
     needs: build

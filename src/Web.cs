@@ -6,16 +6,19 @@ using System.Text.Json;
 namespace Sokol;
 
 /// <summary>
-/// Answers searches: for the window on the computers and for other apps (docs/SEARCH.md), and for AI (MCP).
+/// Answers searches: for the page in the browser, the window on the computers and other apps (docs/SEARCH.md), and for AI (MCP). Also the page itself and its settings (Page.cs, Admin.cs).
 /// It gives only names, sizes and times; there is no request that opens, sends or changes a file.
 /// </summary>
-sealed class Web(Settings settings, Folder[] folders)
+sealed class Web(int port)
 {
+    /// <summary>What goes back: a number, and maybe something with it.</summary>
+    public readonly record struct Out(int Code, byte[]? Body = null, string Type = "application/json; charset=utf-8", string? Allow = null, bool Page = false);
+
     const int MostAtOnce = 32, MostEndings = 100;
     public const int MostOpen = 1000, MostBody = 65536, MostSeconds = 10;
     public const int MostItems = 1000;
 
-    public readonly int Port = settings.Port;
+    public readonly int Port = port;
     public readonly Trouble Trouble = new("Iskanje");
     volatile HttpListener? listener;
     int busy, open;                                            // at work now; begun and not yet finished
@@ -52,7 +55,7 @@ sealed class Web(Settings settings, Folder[] folders)
                 Trouble.Say(code switch
                 {
                     5 => $"SOKOL nima dovoljenja za vrata {Port}. Zaženi »sokol setup«, ki to uredi.",
-                    32 or 183 => $"Vrata {Port} že uporablja drug program. Zaženi »sokol setup« in izberi druga.",
+                    32 or 183 => $"Vrata {Port} že uporablja drug program. Drugo številko izbere ukaz, na primer: sokol setup {Port + 100}",
                     _ => $"Iskanje na vratih {Port} ne dela: {e.Message}",
                 });
             }
@@ -64,14 +67,27 @@ sealed class Web(Settings settings, Folder[] folders)
 
     public void Stop() { try { listener?.Abort(); } catch (ObjectDisposedException) { } }
 
-    static async Task End(HttpListenerContext c, int code, byte[]? body = null)
+    /// <summary>The same for both kinds of server. The page may load only what this server has, and nobody may put it into another page.</summary>
+    public static IEnumerable<(string, string)> Headers(Out o)
     {
+        yield return ("Cache-Control", o.Page && o.Type.StartsWith("font") ? "max-age=2592000" : o.Page ? "no-cache" : "no-store");
+        yield return ("X-Content-Type-Options", "nosniff");
+        if (o.Allow != null) yield return ("Allow", o.Allow);
+        if (!o.Page) yield break;
+        yield return ("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
+        yield return ("Referrer-Policy", "no-referrer");
+    }
+
+    static Task End(HttpListenerContext c, int code) => End(c, new Out(code));
+
+    static async Task End(HttpListenerContext c, Out o)
+    {
+        var body = o.Body;
         try
         {
-            c.Response.StatusCode = code;
-            c.Response.Headers["Cache-Control"] = "no-store";
-            c.Response.Headers["X-Content-Type-Options"] = "nosniff";
-            if (body?.Length > 0) c.Response.ContentType = "application/json; charset=utf-8";
+            c.Response.StatusCode = o.Code;
+            foreach (var (name, value) in Headers(o)) c.Response.Headers[name] = value;
+            if (body?.Length > 0) c.Response.ContentType = o.Type;
             c.Response.ContentLength64 = body?.Length ?? 0;
             if (body?.Length > 0) await c.Response.OutputStream.WriteAsync(body);
             c.Response.Close();
@@ -88,15 +104,11 @@ sealed class Web(Settings settings, Folder[] folders)
         try
         {
             var r = c.Request;
-            // Every request of a web page has this header, unless it only reads, and reading (GET) is refused. So a page on the internet cannot ask through somebody's browser.
-            if (r.Headers["Origin"] != null) { await End(c, 403); return; }
             string path = r.Url?.AbsolutePath ?? "";
-            if (!Known(path)) { await End(c, 404); return; }
-            if (r.HttpMethod != "POST") { c.Response.Headers["Allow"] = "POST"; await End(c, 405); return; }
+            if (Before(r.HttpMethod, path, n => r.Headers[n]) is { } done) { await End(c, done); return; }
             var body = await Read(r.InputStream, r.ContentLength64).WaitAsync(TimeSpan.FromSeconds(MostSeconds));
             if (body == null) { await End(c, 413); return; }
-            var (code, answer) = Work(path, n => r.Headers[n], body);
-            await End(c, code, answer);
+            await End(c, Work(path, n => r.Headers[n], body, r.RemoteEndPoint?.Address));
         }
         catch (TimeoutException) { try { c.Response.Abort(); } catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException) { } }
         catch (Exception e) when (e is HttpListenerException or IOException or ObjectDisposedException) { await End(c, 400); }
@@ -104,26 +116,54 @@ sealed class Web(Settings settings, Folder[] folders)
         finally { Interlocked.Decrement(ref open); }
     }
 
-    public static bool Known(string path) => path is "/api/search" or "/api/state" or "/mcp";
+    /// <summary>
+    /// What can be answered before the body is there. null: read it and go on with Work.
+    /// Every request of a web page that asks for something has the header Origin. Only our own page may do that, so a page on the internet cannot ask through somebody's browser.
+    /// The name must be one of this server too: otherwise that page could give its own name the address of this server and be "our own".
+    /// </summary>
+    public static Out? Before(string method, string path, Func<string, string?> headers)
+    {
+        if (headers("Origin") is { } from && !(headers("Host") is { } host && Ours(host) && from.Equals("http://" + host, StringComparison.OrdinalIgnoreCase))) return new(403);
+        if (Page.Get(path) is { } page) return method == "GET" ? page : new(405, Allow: "GET");
+        if (path is not ("/api/search" or "/api/state" or "/api/admin" or "/mcp")) return new(404);
+        return method == "POST" ? null : new(405, Allow: "POST");
+    }
+
+    static readonly string Domain = MyDomain();
+    static string MyDomain() { try { return System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().DomainName; } catch (System.Net.NetworkInformation.NetworkInformationException) { return ""; } }
+
+    /// <summary>A number, a name without dots, or the name of this server in its own domain or one that the internet does not have.</summary>
+    static bool Ours(string host)
+    {
+        int cut = host.LastIndexOf(':');
+        string name = (cut > host.LastIndexOf(']') ? host[..cut] : host).TrimEnd('.');
+        if (IPAddress.TryParse(name, out _) || !name.Contains('.')) return true;
+        int dot = name.IndexOf('.');
+        string rest = name[(dot + 1)..].ToLowerInvariant();
+        return name[..dot].Equals(Environment.MachineName.Split('.')[0], StringComparison.OrdinalIgnoreCase) && (rest.Equals(Domain, StringComparison.OrdinalIgnoreCase) || rest.Split('.')[^1] is "local" or "lan" or "home" or "internal" or "arpa" or "localdomain");
+    }
 
     /// <summary>The answer to a request that has arrived whole. Only so many are at work at the same time.</summary>
-    public (int, byte[]?) Work(string path, Func<string, string?> headers, byte[] body)
+    public Out Work(string path, Func<string, string?> headers, byte[] body, IPAddress? from)
     {
-        try { return Interlocked.Increment(ref busy) <= MostAtOnce ? Answer(path, headers, body) : (503, null); }
+        try { return Interlocked.Increment(ref busy) <= MostAtOnce ? Answer(path, headers, body, from) : new(503); }
         finally { Interlocked.Decrement(ref busy); }
     }
 
-    (int, byte[]) Answer(string path, Func<string, string?> headers, byte[] body)
+    Out Answer(string path, Func<string, string?> headers, byte[] body, IPAddress? from)
     {
-        if (path == "/mcp") return new Mcp(this, headers).Answer(body);
-        if (path == "/api/state") return (200, State());
+        if (path == "/mcp") { var (code, said) = new Mcp(headers).Answer(body); return new(code, said); }
+        if (path == "/api/state") return new(200, State());
         try
         {
             using var d = JsonDocument.Parse(body);
-            return (200, Search(d.RootElement));
+            return path == "/api/admin" ? Admin.Answer(d.RootElement, headers("X-Sokol-Session"), from) : new(200, Search(d.RootElement));
         }
-        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { return (400, "{\"error\":\"bad request\"}"u8.ToArray()); }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or KeyNotFoundException) { return new(400, "{\"error\":\"bad request\"}"u8.ToArray()); }
     }
+
+    /// <summary>A new choice of folders is a change too, whatever the numbers of the folders say.</summary>
+    static long Mark(Shift s) => s.Turn * 1_000_000_000;
 
     /// <summary>null: too long</summary>
     public static async Task<byte[]?> Read(Stream s, long length)
@@ -135,25 +175,26 @@ sealed class Web(Settings settings, Folder[] folders)
 
     byte[] State()
     {
-        long v = 0;
+        var now = App.Now;
+        long v = Mark(now);
         bool listing = false;
-        foreach (var f in folders) lock (f.Gate) { v += f.Version; listing |= !f.Listed; }
+        foreach (var f in now.Folders) lock (f.Gate) { v += f.Version; listing |= !f.Listed; }
         return Encoding.UTF8.GetBytes($"{{\"change\":{v},\"listing\":{(listing ? "true" : "false")},\"version\":\"{App.Version}\"}}");
     }
 
-    public (List<Hit>, Hits) Find(string text, Kind kind, Order order, bool down, int limit, HashSet<string>? hide = null)
+    public static (Settings, List<Hit>, Hits) Find(string text, Kind kind, Order order, bool down, int limit, HashSet<string>? hide = null)
     {
+        var now = App.Now;                                     // once: it can be another one a moment later
+        var (settings, folders) = (now.Settings, now.Folders);
         var q = Query.Of(text, kind, settings.Roots);
         if (hide?.Count > 0) q.Hide = hide.GetAlternateLookup<ReadOnlySpan<char>>();
-        var hits = new Hits(limit, order, down);
+        var hits = new Hits(limit, order, down) { Version = Mark(now) };
         for (int i = 0; i < folders.Length; i++) folders[i].Search(q, i, hits);
-        return (hits.Sorted(), hits);
+        return (settings, hits.Sorted(), hits);
     }
 
-    public string NameOf(int folder) => settings.Roots[folder].Name;
-
     /// <summary>The whole path as other computers open it; empty when the setup does not know it.</summary>
-    public string Full(Hit h)
+    public static string Full(Settings settings, Hit h)
     {
         string s = settings.Roots[h.Folder].Share;
         return s.Length == 0 ? "" : s.TrimEnd('\\') + "\\" + h.Path.Replace('/', '\\');
@@ -182,7 +223,7 @@ sealed class Web(Settings settings, Folder[] folders)
         bool down = j.TryGetProperty("desc", out var x) && x.GetBoolean();
         int limit = j.TryGetProperty("limit", out var y) ? Math.Clamp(y.GetInt32(), 1, MostItems) : 200;
         var clock = Stopwatch.StartNew();
-        var (list, hits) = Find(Text("q"), kind, order, down, limit, Endings(j));
+        var (settings, list, hits) = Find(Text("q"), kind, order, down, limit, Endings(j));
         using var m = new MemoryStream();
         using (var w = new Utf8JsonWriter(m, Sova.Json))
         {

@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>sokol</AssemblyName>
     <RootNamespace>Sokol</RootNamespace>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>SOKOL</Product>
     <FileDescription>SOKOL, seznam risb za SOVO</FileDescription>
@@ -28,6 +28,11 @@
   </PropertyGroup>
   <ItemGroup Condition="'$(ForLinux)' == 'true'">
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <!-- The page: inside the program, so that there is still only one file. -->
+  <ItemGroup>
+    <EmbeddedResource Include="page/*" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../pc/fonts/*.ttf" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
   <!-- The file for the server (win-x64 or linux-x64): one program with .NET inside. The .NET version is pinned here, the SDK in global.json. -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
