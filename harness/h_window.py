@@ -2,7 +2,7 @@
 import ctypes, http.server, os, subprocess, threading, time, unittest
 from ctypes import wintypes as w
 
-from ui import CLEAN, DPI, MARK, Window, alive, note, shot, t, u, until
+from ui import CLEAN, DPI, Window, alive, note, shot, t, u, until
 
 ENTER, ESC, DOWN, UP, CTRL, SHIFT, HOME, END = 0x0D, 0x1B, 0x28, 0x26, 0x11, 0x10, 0x24, 0x23
 
@@ -141,7 +141,7 @@ class Novice(Window):
         time.sleep(4)
         note(f"four quick clicks opened the file {len(self.opened())} times")
         self.assertLessEqual(len(self.opened()), 2)
-        os.remove(MARK)
+        self.forget_opened()
         self.mouse(x, y)
         for i in range(200):
             self.tap((ord("A"), ord("1"), 0x08, ESC, DOWN, UP, 0x09)[i % 7])

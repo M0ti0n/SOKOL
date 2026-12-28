@@ -1,6 +1,6 @@
 """The window for the computers, on a real Windows: it is started, typed into, and a file is opened over the network with the program that Windows has for it.
 Run: python tests/test_pc.py   (SOKOL_PC is the program). It changes the window's own settings and makes a share, so not on a computer that is in use."""
-import base64, ctypes, os, pathlib, struct, subprocess, sys, tempfile, time, unittest, winreg, zlib
+import base64, ctypes, http.server, json, os, pathlib, struct, subprocess, sys, tempfile, threading, time, unittest, winreg, zlib
 from ctypes import wintypes as w
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -891,6 +891,36 @@ public static class Reader {
         self.p.wait(10)
         self.start()
         until(lambda: self.rows() == 69, 15, "still nothing is hidden")
+
+    def test_older_server(self):
+        """A server before version 0.3.0 does not know "hide" and sends everything. The window then leaves the files out itself and says how many."""
+        class Old(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                names = ["Skoba.dwg", "Skoba.bak", "Skoba.TMP", "mapa.bak"]
+                a = {"found": 4, "files": 10, "dirs": 1, "change": 7, "listing": False, "ms": 1, "version": "0.2.0", "folders": [{"name": "narocila", "share": "\\\\streznik\\Narocila"}],
+                     "items": [{"f": 0, "p": n, "d": True} if n[0] == "m" else {"f": 0, "p": n, "s": 5, "t": "2026-12-01T08:15:30Z"} for n in names]}
+                b = json.dumps(a).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+
+            def log_message(self, *a):
+                pass
+        s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Old)
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+        self.addCleanup(s.shutdown)
+        os.makedirs(os.path.dirname(self.memory), exist_ok=True)
+        with open(self.memory, "w", encoding="utf-8") as f:
+            f.write(f"streznik=127.0.0.1:{s.server_port}\n")
+        self.start()
+        until(lambda: self.rows() == 2, 20, "the drawing and the folder")
+        self.type("skoba")
+        says = lambda x: any(x in text(c) and u.IsWindowVisible(c) for c in children(self.main()))
+        until(lambda: says("Najdenih: 2") and says("Skritih: 2"), 5)
+        self.click("Pokaži")
+        until(lambda: self.rows() == 4 and says("Najdenih: 4"), 5)
 
     def test_questions(self):
         """Many files at once are opened only after a yes. Enter alone, Esc and the cross mean no."""

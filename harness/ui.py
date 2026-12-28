@@ -1,5 +1,5 @@
 """What the harness scripts share: driving the window like a person, taking pictures, and measuring whether everything is where it should be."""
-import base64, contextlib, ctypes, io, json, os, struct, subprocess, sys, time, unittest, zlib
+import base64, contextlib, ctypes, glob, io, json, os, struct, subprocess, sys, time, unittest, zlib
 from ctypes import wintypes as w
 
 from common import CLEAN, HERE, OUT, note, until      # noqa: F401
@@ -202,17 +202,18 @@ Driver = type("Driver", (unittest.TestCase,), {k: v for k, v in vars(t.Pc).items
 
 
 class Window(Driver):
-    """62 made-up files behind a network share, a running SOKOL, and the window. Every file that is opened is written into MARK, one line each."""
+    """62 made-up files behind a network share, a running SOKOL, and the window. Every opening of a file is written into a file of its own (MARK and a number)."""
     remember = "streznik=127.0.0.1\n"
 
     def setUp(self):
         Driver.setUp(self)
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, "Software\\Classes\\.sokoltest\\shell\\open\\command") as k:
-            winreg.SetValue(k, "", winreg.REG_SZ, f'"{os.path.join(os.path.dirname(sys.executable), "pythonw.exe")}" -X utf8 -c "import sys; open(r\'{MARK}\', \'a\').write(sys.argv[1] + chr(10))" "%1"')
+            winreg.SetValue(k, "", winreg.REG_SZ, f'"{os.path.join(os.path.dirname(sys.executable), "pythonw.exe")}" -X utf8 -c "import os, sys; open(r\'{MARK}\' + str(os.getpid()), \'w\').write(sys.argv[1])" "%1"')
         if self.remember is not None:
             os.makedirs(os.path.dirname(self.memory), exist_ok=True)
             with open(self.memory, "w", encoding="utf-8") as f:
                 f.write(self.remember)
+        self.forget_opened()
         self.addCleanup(self.close_all)
 
     def _callTestMethod(self, method):
@@ -240,11 +241,15 @@ class Window(Driver):
         return self.main()
 
     def opened(self):
-        try:
-            with open(MARK, encoding="utf-8") as f:
-                return f.read().splitlines()
-        except FileNotFoundError:
-            return []
+        l = []
+        for n in glob.glob(MARK + "*"):
+            with contextlib.suppress(OSError), open(n, encoding="utf-8") as f:
+                l.append(f.read())
+        return [x for x in l if x]
+
+    def forget_opened(self):
+        for n in glob.glob(MARK + "*"):
+            os.remove(n)
 
     def size(self, x, y):
         u.SetWindowPos(self.main(), None, 0, 0, int(x * DPI / 96), int(y * DPI / 96), 4)
