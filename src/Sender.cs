@@ -66,7 +66,7 @@ sealed class Sova : IDisposable
             }
         }
         catch (OperationCanceledException) when (App.Stopping.IsCancellationRequested) { throw; }
-        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException or ObjectDisposedException)      // the last: the connection went in the middle of the answer
         {
             why = Certificate(e)
                 ? $"Potrdilo (certifikat) SOVE na {Address} ni zaupanja vredno. Namesti pravo potrdilo; SOKOL ga ne bo preskočil."
