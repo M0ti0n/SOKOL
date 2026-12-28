@@ -11,7 +11,7 @@ namespace Sokol;
 /// </summary>
 sealed class Web(Settings settings, Folder[] folders)
 {
-    const int MostAtOnce = 32, MostOpen = 1000, MostBody = 65536, MostSeconds = 10;
+    const int MostAtOnce = 32, MostOpen = 1000, MostBody = 65536, MostSeconds = 10, MostEndings = 100;
     public const int MostItems = 1000;
 
     public readonly int Port = settings.Port;
@@ -130,9 +130,10 @@ sealed class Web(Settings settings, Folder[] folders)
         return Encoding.UTF8.GetBytes($"{{\"change\":{v},\"listing\":{(listing ? "true" : "false")},\"version\":\"{App.Version}\"}}");
     }
 
-    public (List<Hit>, Hits) Find(string text, Kind kind, Order order, bool down, int limit)
+    public (List<Hit>, Hits) Find(string text, Kind kind, Order order, bool down, int limit, HashSet<string>? hide = null)
     {
         var q = Query.Of(text, kind, settings.Roots);
+        if (hide?.Count > 0) q.Hide = hide.GetAlternateLookup<ReadOnlySpan<char>>();
         var hits = new Hits(limit, order, down);
         for (int i = 0; i < folders.Length; i++) folders[i].Search(q, i, hits);
         return (hits.Sorted(), hits);
@@ -147,6 +148,21 @@ sealed class Web(Settings settings, Folder[] folders)
         return s.Length == 0 ? "" : s.TrimEnd('\\') + "\\" + h.Path.Replace('/', '\\');
     }
 
+    /// <summary>"bak" and ".bak" are the same.</summary>
+    static HashSet<string>? Endings(JsonElement j)
+    {
+        if (!j.TryGetProperty("hide", out var l)) return null;
+        if (l.GetArrayLength() > MostEndings) throw new FormatException();
+        var s = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var x in l.EnumerateArray())
+        {
+            string e = (x.GetString() ?? "").TrimStart('.');
+            if (e.Length is 0 or > 50) throw new FormatException();
+            s.Add(e);
+        }
+        return s;
+    }
+
     byte[] Search(JsonElement j)
     {
         string Text(string n) => j.TryGetProperty(n, out var v) ? v.GetString() ?? "" : "";
@@ -155,12 +171,13 @@ sealed class Web(Settings settings, Folder[] folders)
         bool down = j.TryGetProperty("desc", out var x) && x.GetBoolean();
         int limit = j.TryGetProperty("limit", out var y) ? Math.Clamp(y.GetInt32(), 1, MostItems) : 200;
         var clock = Stopwatch.StartNew();
-        var (list, hits) = Find(Text("q"), kind, order, down, limit);
+        var (list, hits) = Find(Text("q"), kind, order, down, limit, Endings(j));
         using var m = new MemoryStream();
         using (var w = new Utf8JsonWriter(m, Sova.Json))
         {
             w.WriteStartObject();
             w.WriteNumber("found", hits.Found);
+            w.WriteNumber("hidden", hits.Hidden);
             w.WriteNumber("files", hits.Total);
             w.WriteNumber("dirs", hits.TotalDirs);
             w.WriteNumber("change", hits.Version);

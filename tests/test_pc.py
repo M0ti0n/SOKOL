@@ -20,6 +20,7 @@ g.CreateCompatibleBitmap.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_int]
 g.SelectObject.argtypes = [w.HANDLE, w.HANDLE]
 g.GetDIBits.argtypes = [w.HANDLE, w.HANDLE, w.UINT, w.UINT, w.LPVOID, w.LPVOID, w.UINT]
 u.PrintWindow.argtypes = [w.HWND, w.HANDLE, w.UINT]
+u.GetWindow.argtypes, u.GetWindow.restype = [w.HWND, w.UINT], w.HWND
 u.GetWindowRect.argtypes = [w.HWND, ctypes.POINTER(w.RECT)]
 CALLBACK = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 u.EnumWindows.argtypes, u.EnumChildWindows.argtypes = [CALLBACK, w.LPARAM], [w.HWND, CALLBACK, w.LPARAM]
@@ -113,7 +114,30 @@ class Pc(unittest.TestCase):
         return next(h for h in windows(self.p.pid) if text(h).startswith("SOKOL – ") and "nastavitve" not in text(h))
 
     def dialog(self):
-        return next((h for h in windows(self.p.pid) if kind(h) == "#32770"), None)
+        """a question or a message over the window; not the settings"""
+        for h in windows(self.p.pid):
+            if kind(h) == "#32770" or u.GetWindow(h, 4) and "nastavitve" not in text(h) and any(text(c) in ("Da", "V redu") for c in children(h)):
+                return h
+
+    def answer(self, button):
+        """presses "Da", "Ne" or "V redu" in it"""
+        h = self.dialog()
+        u.PostMessageW(next(c for c in children(h) if text(c) == button and u.IsWindowVisible(c)), 0xF5, 0, 0)
+        until(lambda: not u.IsWindow(h), 5, "the question closes")
+
+    def click(self, name, parent=None):
+        """presses a button of the window by its words"""
+        u.PostMessageW(next(c for c in children(parent or self.main()) if text(c) == name and u.IsWindowVisible(c)), 0xF5, 0, 0)
+
+    def settings(self):
+        """opens the settings from the menu under the falcon"""
+        r = w.RECT()
+        u.GetWindowRect(next(c for c in children(self.main()) if text(c) == "Zavihki"), ctypes.byref(r))
+        self.mouse(r.left + 30, (r.top + r.bottom) // 2)
+        self.open_menu()
+        self.press(0x28)
+        self.press(0x0D)
+        return until_value(lambda: next((h for h in windows(self.p.pid) if "nastavitve" in text(h)), None))
 
     def part(self, what):
         return next(c for c in children(self.main()) if what in kind(c).upper())
@@ -171,9 +195,8 @@ class Pc(unittest.TestCase):
         self.key(self.part("LISTVIEW"), 0x0D)
         until(self.dialog, 10, "the question")
         self.assertTrue(any("To je program" in text(c) for c in children(self.dialog())))
-        self.key(self.dialog(), 0x1B)
-        u.PostMessageW(self.dialog(), 0x111, 7, 0)                      # No
-        until(lambda: not self.dialog(), 5)
+        picture(self.dialog(), "vprasanje-program")
+        self.answer("Ne")
         time.sleep(1)
         self.assertFalse(os.path.exists(MARK))
         # a new file shows by itself
@@ -319,14 +342,14 @@ class Pc(unittest.TestCase):
             picture(self.main(), f"sirina-{wide}")
             with self.subTest(wide=wide):
                 self.assertLessEqual(sum(self.widths()), room())
-                self.assertEqual(self.widths()[2:], [90, 140])
+                self.assertEqual(self.widths()[2:], [88, 155])
                 self.assertGreater(self.widths()[0], 150)
                 if wide >= 800:
                     self.assertEqual(self.widths()[0], 340)               # first the folder gives room
         u.SetWindowPos(self.main(), None, 0, 0, 1020, 500, 4)
         time.sleep(0.5)
-        if room() >= 990:
-            self.assertEqual(self.widths(), [340, 420, 90, 140])
+        if room() >= 1013:
+            self.assertEqual(self.widths(), [340, 430, 88, 155])
         # the name is pulled to nothing
         u.SetWindowPos(self.main(), None, 0, 0, 800, 500, 4)
         time.sleep(0.5)
@@ -342,7 +365,7 @@ class Pc(unittest.TestCase):
         self.p.wait(10)
         with open(self.memory, encoding="utf-8") as f:
             line = next(x for x in f if x.startswith("stolpci="))
-        self.assertEqual(line.strip(), f"stolpci=ime:{least},mapa:420,velikost:90,spremenjeno:140")
+        self.assertEqual(line.strip(), f"stolpci=ime:{least},mapa:430,velikost:88,spremenjeno:155")
 
     def test_advice(self):
         """Nothing found: what to try depends on what was typed."""
@@ -537,7 +560,7 @@ public static class Reader {
         self.mouse(*place(0))
         until(lambda: word() == "n26-0003", 5)
         x, y = place(0)
-        self.mouse(x, y, to=place(2)[0] + 30)
+        self.mouse(x, y, to=self.row_of_tabs()[0][2][1][2] - 10)
         self.assertEqual(names(), ["plosca", "a & b", "n26-0003"])
         self.assertEqual((word(), self.row_of_tabs()[0][2][2]), ("n26-0003", True))
         self.mouse(*cross(1))
@@ -564,7 +587,7 @@ public static class Reader {
         picture(self.main(), "zavihki-veliko")
         here = [x for x in tabs if x[1][2]]
         print(f"    of 20 tabs {len(here)} have a place")
-        self.assertTrue(4 < len(here) < 20 and tabs[-1][2] and tabs[-1][1][2], "the one in front can be seen")
+        self.assertTrue(3 < len(here) < 20 and tabs[-1][2] and tabs[-1][1][2], "the one in front can be seen")
         u.GetWindowRect(self.main(), ctypes.byref(r))
         for _, b, _ in here + [("", b, 0) for b in buttons.values()]:
             self.assertTrue(r.left <= b[0] < b[2] <= r.right, (b, r.left, r.right))
@@ -635,11 +658,11 @@ public static class Reader {
         self.assertEqual(place()[:2] + place()[2:], (40, 60, 840, 560))
         self.assertEqual(t, 60, "nothing is above the tabs")
         high = b - t
-        button = high * 3 // 2
-        self.assertLess(high, 40)
+        button = 46
+        self.assertEqual(high, 48)
         y = t + high // 2
-        # what Windows is told about the places: 8, 9, 20 the buttons (9 also brings up the choice of places in Windows 11), 2 the title, 3 the icon, 12 the edge
-        self.assertEqual([hit(x, y) for x in (r - 5 * button // 2, r - 3 * button // 2, r - button // 2, r - 4 * button, l + 10)], [8, 9, 20, 2, 3])
+        # what Windows is told about the places: 8, 9, 20 the buttons (9 also brings up the choice of places in Windows 11), 2 the title, 1 the falcon with its menu, 12 the edge
+        self.assertEqual([hit(x, y) for x in (r - 5 * button // 2, r - 3 * button // 2, r - button // 2, r - 4 * button, l + 20)], [8, 9, 20, 2, 1])
         self.assertEqual((hit(l + 200, t + 1), hit(l + 60, y)), (12, 1))
         empty = r - 4 * button
         picture(h, "naslov")
@@ -662,7 +685,7 @@ public static class Reader {
             self.assertEqual((l2, t2, r2), (0, 0, u.GetSystemMetrics(0)))
             if i == 0:
                 picture(h, "naslov-cel-zaslon")
-            self.assertEqual(hit(60, 0), 1, "at the very edge of the screen it is still the tab")
+            self.assertEqual(hit(200, 0), 1, "at the very edge of the screen it is still the tab")
             self.mouse(r2 - 3 * button // 2, high // 2)                 # the middle button
             until(lambda: not u.IsZoomed(h), 5, "the usual size")
             time.sleep(0.7)
@@ -679,11 +702,22 @@ public static class Reader {
         self.assertEqual(place(), (40, 30, 840, 560))
         # the menu of Windows
         t, y = 30, 30 + high // 2
-        for x, which in ((empty, "right"), (l + 10, "left")):
-            self.mouse(x, y, which)
-            until(lambda: any(kind(c) == "#32768" for c in windows(self.p.pid)), 5, "the menu")
-            self.press(0x1B)
-            until(lambda: not any(kind(c) == "#32768" for c in windows(self.p.pid)), 5, "no menu")
+        self.mouse(empty, y, "right")
+        until(lambda: any(kind(c) == "#32768" for c in windows(self.p.pid)), 5, "the menu")
+        self.press(0x1B)
+        until(lambda: not any(kind(c) == "#32768" for c in windows(self.p.pid)), 5, "no menu")
+        # the menu of the program, with the mouse and with F10
+        self.mouse(l + 20, y)
+        picture(self.open_menu(), "meni")
+        self.press(0x1B)
+        self.press(0x79)
+        self.open_menu()
+        self.press(0x26)                                                # the last line: about
+        self.press(0x0D)
+        until(self.dialog, 10, "about the program")
+        time.sleep(0.3)
+        picture(self.dialog(), "o-programu")
+        self.answer("V redu")
         # pressed on a button and let go beside it: nothing
         self.mouse(r - button // 2, y, to=empty)
         self.assertIsNone(self.p.poll())
@@ -772,6 +806,136 @@ public static class Reader {
         time.sleep(0.5)
         picture(self.main(), "najmanjse-okno")
 
+    def test_hidden_files(self):
+        """Backup copies and temporary files are not shown, but counted. One click shows them, the menu of a file hides one more ending, and the settings bring everything back."""
+        os.makedirs(os.path.dirname(self.memory), exist_ok=True)
+        with open(self.memory, "w", encoding="utf-8") as f:
+            f.write("streznik=127.0.0.1\n")
+        for n in ("Skoba.dwg", "Skoba.bak", "Skoba 2.BAK", "Skoba.sv$", "Skoba.dwl", "Skoba.log", "Skoba.lck"):
+            write(os.path.join(self.d, n))
+        self.start()
+        until(lambda: self.rows() == 62 + 3, 20)
+        says = lambda x: any(x in text(c) and u.IsWindowVisible(c) for c in children(self.main()))
+        kept = lambda: dict(x.split("=", 1) for x in pathlib.Path(self.memory).read_text("utf-8").splitlines() if "=" in x).get("skrij")
+        self.type("skoba")
+        until(lambda: self.rows() == 3 and says("Najdenih: 3") and says("Skritih: 4"), 5)
+        picture(self.main(), "skritih-4")
+        self.click("Pokaži")
+        until(lambda: self.rows() == 7 and says("Prikazane so tudi skrite"), 5)
+        time.sleep(0.3)
+        picture(self.main(), "skrite-prikazane")
+        self.click("Skrij")
+        until(lambda: self.rows() == 3, 5)
+        self.click("Pokaži")
+        until(lambda: self.rows() == 7, 5)
+        self.type("skoba ")                                             # other words: hidden again
+        until(lambda: self.rows() == 3, 5)
+        # the kinds of files, as buttons
+        self.click("DWG, DXF")
+        until(lambda: self.rows() == 1 and not says("Skritih"), 5)
+        self.click("Vse")
+        until(lambda: self.rows() == 3, 5)
+        # from the menu of a file: not for a drawing
+        r = w.RECT()
+
+        def menu_of(name):
+            self.type(name)
+            until(lambda: self.rows() == 1, 5)
+            u.GetWindowRect(self.part("HEADER"), ctypes.byref(r))
+            self.mouse(r.left + 100, r.bottom + 12, "right")
+            return self.open_menu()
+        m = menu_of("skoba.dwg")
+        u.GetWindowRect(m, ctypes.byref(r))
+        low = r.bottom - r.top
+        picture(m, "meni-risba")
+        self.press(0x1B)
+        m = menu_of("skoba.lck")
+        u.GetWindowRect(m, ctypes.byref(r))
+        self.assertGreater(r.bottom - r.top, low + 20, "one line more")
+        picture(m, "meni-skrij")
+        self.press(0x26)
+        self.press(0x26)                                                # from below: columns, then this line
+        self.press(0x0D)
+        until(lambda: self.rows() == 0 and says("Skritih: 1"), 5)
+        self.assertEqual(kept(), "kopije zacasne .lck")
+        self.type("skoba")
+        until(lambda: self.rows() == 2 and says("Skritih: 5"), 5)
+        # the settings: another ending, a mistake, and nothing hidden any more
+        d = self.settings()
+        self.click("Skrite datoteke", d)
+        time.sleep(0.5)
+        picture(d, "nastavitve-skrite")
+        others = next(c for c in children(d) if "EDIT" in kind(c).upper() and u.IsWindowVisible(c))
+        self.assertEqual(text(others), ".lck")
+        write_ = lambda x: u.SendMessageW(others, 0x0C, 0, ctypes.cast(ctypes.create_unicode_buffer(x), w.LPVOID))
+        write_("a:b")
+        self.click("V redu", d)
+        until(lambda: any("ni končnica" in text(c) and u.IsWindowVisible(c) for c in children(d)), 5)
+        picture(d, "nastavitve-koncnica-napaka")
+        write_("*.LOG, lck")
+        self.click("V redu", d)
+        until(lambda: self.rows() == 1 and says("Skritih: 6"), 5)
+        self.assertEqual(kept(), "kopije zacasne .log .lck")
+        d = self.settings()
+        self.click("Skrite datoteke", d)
+        time.sleep(0.5)
+        for c in [c for c in children(d) if "Varnostne" in text(c) or "Začasne" in text(c)]:
+            u.PostMessageW(c, 0xF5, 0, 0)
+        others = next(c for c in children(d) if "EDIT" in kind(c).upper() and u.IsWindowVisible(c))
+        write_("")
+        time.sleep(0.3)
+        self.click("V redu", d)
+        until(lambda: self.rows() == 7 and not says("Skritih"), 5)
+        self.assertEqual(kept(), "nic")
+        u.PostMessageW(self.main(), 0x10, 0, 0)
+        self.p.wait(10)
+        self.start()
+        until(lambda: self.rows() == 69, 15, "still nothing is hidden")
+
+    def test_questions(self):
+        """Many files at once are opened only after a yes. Enter alone, Esc and the cross mean no."""
+        os.makedirs(os.path.dirname(self.memory), exist_ok=True)
+        with open(self.memory, "w", encoding="utf-8") as f:
+            f.write("streznik=127.0.0.1\n")
+        for i in range(6):
+            write(os.path.join(self.d, f"skupaj {i}.sokoltest"))
+        self.start()
+        until(lambda: self.rows() == 68, 20)
+        self.type("skupaj")
+        until(lambda: self.rows() == 6, 5)
+        r = w.RECT()
+        u.GetWindowRect(self.part("HEADER"), ctypes.byref(r))
+        self.mouse(r.left + 100, r.bottom + 12)
+        self.press(0x11, ord("A"))
+        for i, no in enumerate((lambda: self.press(0x0D), lambda: self.press(0x1B), lambda: self.answer("Ne"))):
+            self.press(0x0D)
+            until(self.dialog, 5, "a question")
+            time.sleep(0.4)
+            if not i:
+                picture(self.dialog(), "vprasanje-vse")
+            no()
+            until(lambda: not self.dialog(), 5)
+            time.sleep(0.5)
+            self.assertFalse(os.path.exists(MARK), i)
+        self.press(0x0D)
+        until(self.dialog, 5, "a question")
+        self.answer("Da")
+        until(lambda: os.path.exists(MARK), 20, "opened")
+        # a file that is gone
+        time.sleep(3)
+        self.type("skupaj 3")
+        until(lambda: self.rows() == 1, 5)
+        self.server.stop()                                              # so that the list does not notice it
+        os.remove(os.path.join(self.d, "skupaj 3.sokoltest"))
+        self.mouse(r.left + 100, r.bottom + 12)
+        self.press(0x0D)
+        until(self.dialog, 20, "a message")
+        time.sleep(0.4)
+        self.assertTrue(any("ne morem odpreti" in text(c) for c in children(self.dialog())))
+        picture(self.dialog(), "sporocilo-ni-datoteke")
+        self.press(0x0D)
+        until(lambda: not self.dialog(), 5)
+
     def test_the_place_of_the_folder_changes(self):
         """If the server suddenly says that the files are somewhere else, nothing is opened there before the person says yes."""
         os.makedirs(os.path.dirname(self.memory), exist_ok=True)
@@ -780,8 +944,8 @@ public static class Reader {
         self.start()
         until(self.dialog, 20, "the question")
         self.assertTrue(any(self.share in text(c) for c in children(self.dialog())))
-        u.PostMessageW(self.dialog(), 0x111, 7, 0)
-        until(lambda: not self.dialog(), 5)
+        picture(self.dialog(), "vprasanje-mapa")
+        self.answer("Ne")
         self.type("ponudba")
         until(lambda: self.rows() == 1, 5)
         self.key(self.part("EDIT"), 0x0D)
@@ -789,6 +953,7 @@ public static class Reader {
         self.key(self.part("LISTVIEW"), 0x0D)
         until(self.dialog, 10, "says that it cannot be opened")
         time.sleep(1)
+        picture(self.dialog(), "sporocilo-ni-poti")
         self.assertFalse(os.path.exists(MARK))
 
 

@@ -5,7 +5,7 @@
     <TargetFramework>net48</TargetFramework>
     <AssemblyName>sokol-iskanje</AssemblyName>
     <RootNamespace>Sokol.Pc</RootNamespace>
-    <Version>0.2.1</Version>
+    <Version>0.3.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>SOKOL</Product>
     <AssemblyTitle>SOKOL, iskanje datotek</AssemblyTitle>
@@ -25,5 +25,7 @@
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Web.Extensions" />
     <EmbeddedResource Include="sokol.ico" LogicalName="sokol.ico" />
+    <!-- The letters of the family: Barlow, SIL Open Font License 1.1 (fonts/OFL.txt), without the characters and tables that are not needed here. -->
+    <EmbeddedResource Include="fonts\*.ttf" LogicalName="%(Filename).ttf" />
   </ItemGroup>
 </Project>

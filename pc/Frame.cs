@@ -16,27 +16,35 @@ namespace Sokol.Pc
         public static Color Ink { get { return Or(0x16242B, SystemColors.ControlText); } }        // the words on these blues
         public static Color Asleep { get { return Or(0x46606E, SystemColors.GrayText); } }        // the buttons of a window that is not in front
         public static Color Gold { get { return Or(0xF2B705, SystemColors.Highlight); } }         // marks the tab in front
-        public static Color Bar { get { return Or(0xE3EAE9, SystemColors.Control); } }            // the tab in front, the search, the bottom
-        public static Color Soft { get { return Or(0x4F6168, SystemColors.GrayText); } }          // small explanations there
-        public static Color Line { get { return Or(0xC6D2D1, SystemColors.ControlText); } }
-        public static Color Under { get { return Or(0xFFFFFF, SystemColors.Control); } }          // a small button under the mouse
-
-        /// <summary>The line at the bottom. Windows would paint its own grey over the color.</summary>
-        public sealed class Bottom : ToolStripSystemRenderer
-        {
-            protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
-            {
-                if (!(e.ToolStrip is StatusStrip)) { base.OnRenderToolStripBackground(e); return; }
-                e.Graphics.Clear(Bar);
-                using (var p = new Pen(Line)) e.Graphics.DrawLine(p, 0, 0, e.ToolStrip.Width, 0);
-            }
-        }
+        public static Color Floor { get { return Or(0xE3EAE9, SystemColors.Control); } }          // around the list
+        public static Color Plate { get { return Or(0xFFFFFF, SystemColors.Window); } }           // the tab in front, the search, the list, menus and small windows
+        public static Color InkOnPlate { get { return Or(0x16242B, SystemColors.WindowText); } }
+        public static Color Soft { get { return Or(0x4F6168, SystemColors.WindowText); } }        // small explanations
+        public static Color Weak { get { return Or(0x7D8C92, SystemColors.GrayText); } }          // cannot be used now
+        public static Color Line { get { return Or(0xD0DBDB, SystemColors.WindowText); } }
+        public static Color Thin { get { return Or(0xE9EFEF, SystemColors.Window); } }            // between two rows
+        public static Color Edge { get { return Or(0x93A4A6, SystemColors.WindowText); } }        // of an empty box to tick
+        public static Color Soften { get { return Or(0xF1F5F5, SystemColors.Window); } }          // titles of columns, names of files in a question, a button under the mouse
+        public static Color Chosen { get { return Or(0xDDEFFB, SystemColors.Highlight); } }
+        public static Color OnChosen { get { return Or(0x1B5E93, SystemColors.HighlightText); } }
+        public static Color InkOnChosen { get { return Or(0x16242B, SystemColors.HighlightText); } }
+        public static Color Strong { get { return Or(0x1B5E93, SystemColors.WindowText); } }      // the most important button, small pictures
+        public static Color StrongDark { get { return Or(0x164C77, SystemColors.Highlight); } }
+        public static Color OnStrong { get { return Or(0xFFFFFF, SystemColors.Window); } }
+        public static Color StrongOnSoft { get { return Or(0x1B5E93, SystemColors.WindowText); } }
+        public static Color Mark { get { return Or(0x1F6AA5, SystemColors.HighlightText); } }     // at the left of a chosen row
+        public static Color GoldDark { get { return Or(0x8A6500, SystemColors.WindowText); } }
+        public static Color Good { get { return Or(0x3F8F29, SystemColors.WindowText); } }
+        public static Color Wrong { get { return Or(0xB02A1A, SystemColors.WindowText); } }
+        public static Color WrongSoft { get { return Or(0xFCE5E1, SystemColors.Window); } }
+        public static Color WrongInk { get { return Or(0x8F2013, SystemColors.WindowText); } }
+        public static Color Under { get { return Or(0xFFFFFF, SystemColors.Control); } }          // a small button in the title bar under the mouse
     }
 
     /// <summary>What the mouse can hit in the top row, with the numbers that Windows uses.</summary>
     static class Hit
     {
-        public const int Through = -1, Client = 1, Caption = 2, SystemMenu = 3, Minimize = 8, Maximize = 9, Top = 12, TopLeft = 13, TopRight = 14, Close = 20;
+        public const int Through = -1, Client = 1, Caption = 2, Minimize = 8, Maximize = 9, Top = 12, TopLeft = 13, TopRight = 14, Close = 20;
     }
 
     /// <summary>
@@ -122,7 +130,6 @@ namespace Sokol.Pc
                 case 0x2A2: row.Hover(0); break;               // and leaves it
                 case 0xA1:                                     // pressed; Windows would paint its own old buttons here
                 case 0xA3:
-                    if (hit == Hit.SystemMenu) { ShowMenu(row.PointToScreen(new Point(0, row.Height))); return; }
                     if (!button) break;
                     row.Press(hit);
                     return;
@@ -133,7 +140,7 @@ namespace Sokol.Pc
                     if (same) Command(hit == Hit.Close ? DoClose : hit == Hit.Minimize ? DoMinimize : IsZoomed(Handle) ? DoRestore : DoMaximize);
                     return;
                 case 0xA5:                                     // right button
-                    if (hit == Hit.Caption || hit == Hit.SystemMenu) { ShowMenu(At(m.LParam)); return; }
+                    if (hit == Hit.Caption) { ShowMenu(At(m.LParam)); return; }
                     break;
                 case 0x33F:                                    // a screen reader asks where the buttons are
                     base.WndProc(ref m);

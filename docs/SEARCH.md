@@ -19,6 +19,7 @@ Only `POST` with JSON in UTF-8, at most 64 kB. A request with an `Origin` header
 | `kind` | `""` everything, `folder`, `cad` (DWG, DXF), `step`, `pdf`, `picture`, `office` |
 | `sort` | `""` the best first, or `name`, `path`, `type` (folders, then by the ending of the name), `size`, `time`; with `desc` the other way round |
 | `limit` | 1 to 1000, otherwise 200 |
+| `hide` | endings of files that should not be in the answer, for example `["bak", "tmp"]`, with or without the dot, at most 100. They are only counted. Since version 0.3.0 |
 
 All fields can be left out. How words work:
 
@@ -30,7 +31,7 @@ All fields can be left out. How words work:
 - The best first: the name is exactly this, then all words are in the name itself, then the rest; in each group folders first and then the newest.
 
 ```json
-{"found": 2, "files": 48211, "dirs": 9120, "change": 51234, "listing": false, "ms": 4.1,
+{"found": 2, "hidden": 0, "files": 48211, "dirs": 9120, "change": 51234, "listing": false, "ms": 4.1,
  "folders": [{"name": "narocila", "share": "\\\\streznik\\Narocila"}],
  "items": [
   {"f": 0, "p": "2026/N26-0001 Stroj", "d": true},
@@ -40,6 +41,7 @@ All fields can be left out. How words work:
 | Field | |
 |---|---|
 | `found` | how many there are; `items` has at most `limit` of them |
+| `hidden` | how many more there would be without `hide`. Show this number to people, so that no file seems to be missing |
 | `files`, `dirs` | everything on the list |
 | `change` | goes up with every change of the list. After a start of SOKOL it can be lower |
 | `listing` | `true`: the first list is still being made, so something may be missing |
@@ -54,7 +56,7 @@ An app on Linux that has the same files mounted puts its own folder in place of 
 
 ## `POST /api/state`
 
-Send `{}`. The answer `{"change": 51234, "listing": false, "version": "0.2.1"}` costs almost nothing. Ask every few seconds, and search again only when `change` is different.
+Send `{}`. The answer `{"change": 51234, "listing": false, "version": "0.3.0"}` costs almost nothing. Ask every few seconds, and search again only when `change` is different.
 
 ## AI: `POST /mcp`
 

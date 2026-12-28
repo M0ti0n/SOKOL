@@ -23,7 +23,7 @@ namespace Sokol.Pc
     sealed class Answer
     {
         public List<Found> Items = new List<Found>();
-        public long Count, Files, Change;
+        public long Count, Hidden, Files, Change;
         public bool Listing;
         public Dictionary<string, string> Shares = new Dictionary<string, string>();
     }
@@ -59,11 +59,19 @@ namespace Sokol.Pc
             }
         }
 
-        public async Task<long> Change(CancellationToken stop) { return Convert.ToInt64((await Ask("/api/state", new Dictionary<string, object>(), stop).ConfigureAwait(false))["change"]); }
+        public string Version { get; private set; }
 
-        public async Task<Answer> Search(string words, string kind, string sort, bool down, CancellationToken stop)
+        public async Task<long> Change(CancellationToken stop)
         {
-            var d = await Ask("/api/search", new Dictionary<string, object> { { "q", words }, { "kind", kind }, { "sort", sort }, { "desc", down }, { "limit", 1000 } }, stop).ConfigureAwait(false);
+            var d = await Ask("/api/state", new Dictionary<string, object>(), stop).ConfigureAwait(false);
+            object v;
+            Version = d.TryGetValue("version", out v) ? v as string : "?";
+            return Convert.ToInt64(d["change"]);
+        }
+
+        public async Task<Answer> Search(string words, string kind, string sort, bool down, List<string> hide, CancellationToken stop)
+        {
+            var d = await Ask("/api/search", new Dictionary<string, object> { { "q", words }, { "kind", kind }, { "sort", sort }, { "desc", down }, { "limit", 1000 }, { "hide", hide } }, stop).ConfigureAwait(false);
             var r = new Answer { Count = Convert.ToInt64(d["found"]), Files = Convert.ToInt64(d["files"]), Change = Convert.ToInt64(d["change"]), Listing = (bool)d["listing"] };
             var names = new List<string>();
             foreach (Dictionary<string, object> f in (object[])d["folders"]) { names.Add((string)f["name"]); r.Shares[(string)f["name"]] = GoodShare((string)f["share"]) ? (string)f["share"] : ""; }
@@ -79,6 +87,13 @@ namespace Sokol.Pc
                 if (i.TryGetValue("s", out size)) x.Size = Convert.ToInt64(size);
                 if (i.TryGetValue("t", out time)) x.Time = DateTime.Parse((string)time, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal).ToLocalTime();
                 r.Items.Add(x);
+            }
+            object hidden;
+            if (d.TryGetValue("hidden", out hidden)) r.Hidden = Convert.ToInt64(hidden);
+            else                                               // a server before version 0.3 sends them all
+            {
+                r.Hidden = r.Items.RemoveAll(x => !x.IsFolder && hide.Contains(Path.GetExtension(x.Name).TrimStart('.').ToLowerInvariant()));
+                r.Count -= r.Hidden;
             }
             return r;
         }

@@ -70,6 +70,11 @@ sealed class Query
 
     public bool Empty => words.Count == 0;
 
+    /// <summary>Files with these endings, for example "bak", are only counted.</summary>
+    public HashSet<string>.AlternateLookup<ReadOnlySpan<char>>? Hide;
+
+    public bool Hides(string name) => Hide is { } h && Path.GetExtension(name.AsSpan()) is { Length: > 1 } e && h.Contains(e[1..]);
+
     Query(string text, Kind kind, bool path = false)
     {
         Kind = kind;
@@ -177,7 +182,7 @@ enum Order : byte { Best, Name, Path, Type, Size, Time }
 sealed class Hits(int most, Order order, bool down) : IComparer<Hit>
 {
     PriorityQueue<Hit, Hit>? queue;
-    public long Found, Total, TotalDirs, Version;
+    public long Found, Hidden, Total, TotalDirs, Version;
     public bool Listing;
 
     public void Add(Hit h)

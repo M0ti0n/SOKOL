@@ -126,7 +126,10 @@ sealed class Folder
                 var (dir, above) = x;
                 if (dir.Files != null && q.Kind != Kind.Folder)
                     foreach (var f in dir.Files.Values)
-                        if (Kinds.Is(f.Name, q.Kind) && q.Match(f.Name, above, out int rank) is { } m && m == q.Full) hits.Add(new(dir, f.Name, f.Size, f.Time, number, (byte)rank, false));
+                        if (Kinds.Is(f.Name, q.Kind) && q.Match(f.Name, above, out int rank) is { } m && m == q.Full)
+                        {
+                            if (q.Hides(f.Name)) hits.Hidden++; else hits.Add(new(dir, f.Name, f.Size, f.Time, number, (byte)rank, false));
+                        }
                 if (dir.Kids == null) continue;
                 foreach (var k in dir.Kids.Values)
                 {

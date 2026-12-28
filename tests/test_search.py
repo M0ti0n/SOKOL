@@ -157,6 +157,29 @@ class Finding(Base):
             self.assertNotIn(x, everything)
 
 
+class Hiding(Base):
+    def test_endings(self):
+        """Files with chosen endings are left out and counted, so that nobody thinks they are missing."""
+        for f in ("Nosilec.dwg", "Nosilec.bak", "stari/Nosilec.BAK", "Nosilec.sv$", "Nosilec.tmp.dwg", "bak", "nosilec.bak/b.pdf", "Nosilec."):
+            write(self.p(*f.split("/")))
+        self.go()
+
+        def ask(q, hide, **k):
+            code, a = self.ask("/api/search", {"q": q, "hide": hide, **k})
+            self.assertEqual(code, 200)
+            self.assertEqual(a["found"], len(a["items"]))
+            return sorted(i["p"] for i in a["items"]), a["hidden"]
+        everything, n = ask("nosilec", [])
+        self.assertEqual(n, 0)
+        rest = [x for x in everything if x not in ("Nosilec.bak", "stari/Nosilec.BAK")]
+        self.assertIn("nosilec.bak", rest)                              # a folder is never hidden, nor what is in it
+        self.assertEqual(ask("nosilec", ["bak"]), (rest, 2))
+        self.assertEqual(ask("nosilec", [".BAK", "sv$", "exe"]), ([x for x in rest if x != "Nosilec.sv$"], 3))
+        self.assertEqual(ask("nosilec", ["bak"], kind="cad"), (["Nosilec.dwg", "Nosilec.tmp.dwg"], 0))      # only what would have been there
+        self.assertEqual(ask("bak", ["bak"], kind="any")[1], 2)
+        self.assertEqual(ask("", ["bak", "sv$"])[1], 3)                 # the files that changed last
+
+
 class Refusing(Base):
     def test_requests(self):
         write(self.p("a.dwg"))
@@ -167,7 +190,8 @@ class Refusing(Base):
         self.assertEqual(self.ask("/mcp", method="GET")[0], 405)
         for path in ("/", "/a.dwg", "/api/files", "/api/search/../../a.dwg", "/C:/Windows/win.ini"):
             self.assertEqual(self.ask(path)[0], 404, path)
-        for bad in (b"", b"{", b"[]", b"7", b'{"q": 7}', b'{"q": "a", "kind": "exe"}', b'{"q": "a", "sort": "x"}', b'{"q": "a", "limit": "x"}', b'{"q": "a", "desc": 1}', b"\xff\xfe"):
+        for bad in (b"", b"{", b"[]", b"7", b'{"q": 7}', b'{"q": "a", "kind": "exe"}', b'{"q": "a", "sort": "x"}', b'{"q": "a", "limit": "x"}', b'{"q": "a", "desc": 1}', b'{"q": "a", "hide": "bak"}', b'{"q": "a", "hide": [7]}', b'{"q": "a", "hide": [""]}',
+                    b'{"q": "a", "hide": [%s]}' % b",".join([b'"bak"'] * 101), b"\xff\xfe"):
             self.assertEqual(self.ask("/api/search", bad)[0], 400, bad)
         self.assertEqual(self.ask("/api/search", b" " * 70_000)[0], 413)
         for q in ("*" * 400, "?" * 400 + "x", '"', "!", "!!", "a " * 300, "\u0000", "\u030c", "a*" * 200, "\\", "*"):

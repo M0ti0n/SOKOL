@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
@@ -33,11 +34,6 @@ namespace Sokol.Pc
 
     static class Native
     {
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        struct FileInfo { public IntPtr Icon; public int Index; public uint Attributes; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 80)] public string Type; }
-
-        [DllImport("shell32", CharSet = CharSet.Unicode)] static extern IntPtr SHGetFileInfoW(string path, uint attributes, ref FileInfo info, int size, uint flags);
-        [DllImport("user32")] static extern bool DestroyIcon(IntPtr icon);
         [DllImport("user32", CharSet = CharSet.Unicode)] static extern int RegisterWindowMessageW(string name);
         [DllImport("user32")] static extern bool PostMessageW(IntPtr window, int message, IntPtr w, IntPtr l);
         [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageW(IntPtr window, int message, IntPtr w, string l);
@@ -68,84 +64,41 @@ namespace Sokol.Pc
 
         /// <summary>From this row Shift and an arrow choose more.</summary>
         public static void Mark(ListView list, int row) { if (Show != -1) SendMessageW(list.Handle, 0x1043, IntPtr.Zero, (IntPtr)row); }
-
-        /// <summary>The icon that Windows has for this kind of file. The file itself is not touched.</summary>
-        public static Bitmap Icon(string extension, bool folder)
-        {
-            if (Show == -1) return null;
-            var i = new FileInfo();
-            if (SHGetFileInfoW(folder ? "x" : "x" + extension, folder ? 0x10u : 0x80u, ref i, Marshal.SizeOf(typeof(FileInfo)), 0x111) == IntPtr.Zero || i.Icon == IntPtr.Zero) return null;
-            using (var icon = System.Drawing.Icon.FromHandle(i.Icon)) { var b = icon.ToBitmap(); DestroyIcon(i.Icon); return b; }
-        }
-    }
-
-    /// <summary>A list that does not flicker while somebody types.</summary>
-    sealed class CalmList : ListView
-    {
-        /// <summary>A right click on the titles of the columns (or the menu key for them), with the place on the screen.</summary>
-        public event Action<Point> TitleMenu;
-
-        public CalmList() { DoubleBuffered = true; }
-
-        /// <summary>A person has given this column another width. The ordinary event also comes when the program or Windows does it.</summary>
-        public event Action<int> Pulled;
-
-        /// <summary>The mouse holds the edge of a column now. Nobody else may change the widths meanwhile.</summary>
-        public bool Pulling { get; private set; }
-
-        protected override void WndProc(ref Message m)
-        {
-            // Windows passes this on from the row of titles, whose window is then named in the message.
-            if (m.Msg == 0x7B && m.WParam != IntPtr.Zero && m.WParam != Handle && TitleMenu != null) { TitleMenu(Cursor.Position); return; }
-            int note = m.Msg == 0x4E ? Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size) : 0, column = note == -327 || note == -325 ? Marshal.ReadInt32(m.LParam, 3 * IntPtr.Size) : -1;
-            if (note == -326) Pulling = true;
-            base.WndProc(ref m);
-            if (note == -16 && Pulling && column < 0) BeginInvoke((Action)(() => Pulling = false));      // let go; also when somebody pressed Esc
-            if (column >= 0 && Pulled != null) BeginInvoke((Action)(() => { Pulled(column); Pulling = false; }));          // afterwards: now the old width still holds. Pulled with the mouse, or a double click between two titles
-        }
-    }
-
-    /// <summary>What a column can show. The order here is the usual one; every person can change it.</summary>
-    sealed class Column
-    {
-        public string Code, Title, Sort;
-        public int Width;
-        public bool Usual = true, Right, BigFirst;
-        public Func<Found, string> Text;
     }
 
     sealed class Window : Frame
     {
         static readonly CultureInfo Slovenian = MakeCulture();
         static readonly string[] KindNames = { "Vse", "Mape", "DWG, DXF", "STEP", "PDF", "Slike", "Dokumenti" }, KindCodes = { "", "folder", "cad", "step", "pdf", "picture", "office" };
-        // The first one always stays: it has the icon, and a list without names would be of no use.
+        // The first one always stays: it has the sign of the kind, and a list without names would be of no use.
         static readonly Column[] Columns =
         {
             new Column { Code = "ime", Title = "Ime", Sort = "name", Width = 340, Text = f => f.Name },
-            new Column { Code = "mapa", Title = "Mapa", Sort = "path", Width = 420, Text = f => f.Folder },
+            new Column { Code = "mapa", Title = "Mapa", Sort = "path", Width = 430, Text = f => f.Folder },
             new Column { Code = "vrsta", Title = "Vrsta", Sort = "type", Width = 80, Usual = false, Text = f => f.IsFolder ? "mapa" : Path.GetExtension(f.Name).TrimStart('.').ToUpperInvariant() },
-            new Column { Code = "velikost", Title = "Velikost", Sort = "size", Width = 90, Right = true, BigFirst = true, Text = f => f.IsFolder ? "" : N((f.Size + 1023) / 1024) + " kB" },
-            new Column { Code = "spremenjeno", Title = "Spremenjeno", Sort = "time", Width = 140, BigFirst = true, Text = f => f.IsFolder ? "" : f.Time.ToString("d. M. yyyy  H:mm", CultureInfo.InvariantCulture) },
+            new Column { Code = "velikost", Title = "Velikost", Sort = "size", Width = 88, Right = true, BigFirst = true, Text = f => f.IsFolder ? "" : N((f.Size + 1023) / 1024) + " kB" },
+            new Column { Code = "spremenjeno", Title = "Spremenjeno", Sort = "time", Width = 155, BigFirst = true, Text = f => f.IsFolder ? "" : f.Time.ToString("d. M. yyyy  H:mm", CultureInfo.InvariantCulture) },
         };
         // Windows runs these instead of showing them, so the window asks first.
         static readonly HashSet<string> Programs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".exe", ".com", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".msi", ".msp", ".scr", ".hta", ".lnk", ".url", ".reg", ".pif", ".cpl", ".jar", ".msc", ".chm", ".application", ".appref-ms", ".scf", ".inf" };
 
         readonly Memory memory = new Memory();
-        readonly TextBox box = new TextBox { AccessibleName = "Išči" };
-        readonly ComboBox kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Vrsta datoteke" };
-        readonly Button settings = new Button { Text = "Nastavitve…", AutoSize = true, UseVisualStyleBackColor = true };
+        readonly Field field = new Field(true, "Išči");
+        readonly TextBox box;
+        readonly Choice kind = new Choice("Vrsta datoteke", KindNames);
         readonly CalmList list = new CalmList { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, VirtualMode = true, HideSelection = false, BorderStyle = BorderStyle.None, MultiSelect = true, AccessibleName = "Najdeno" };
-        readonly Label note = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Visible = false };
-        readonly StatusStrip bottom = new StatusStrip();
-        readonly ToolStripStatusLabel left = new ToolStripStatusLabel { Spring = true, TextAlign = ContentAlignment.MiddleLeft }, right = new ToolStripStatusLabel();
-        readonly ImageList icons = new ImageList { ColorDepth = ColorDepth.Depth32Bit };
+        readonly Middle note = new Middle();
+        readonly BottomLine bottom = new BottomLine();
+        readonly Label left;
+        readonly Panel top = new Panel { Dock = DockStyle.Top }, middle = new Panel { Dock = DockStyle.Fill };
+        readonly Sheet sheet = new Sheet { Dock = DockStyle.Fill };
+        readonly ImageList icons = new ImageList { ColorDepth = ColorDepth.Depth32Bit };         // only for the height of the rows
         readonly System.Windows.Forms.Timer typing = new System.Windows.Forms.Timer { Interval = 60 }, watch = new System.Windows.Forms.Timer { Interval = 2000 };
 
         Server server;
         CancellationTokenSource running;
         readonly HashSet<string> refused = new HashSet<string>();
         Answer answer = new Answer();
-        readonly float scale;
         Column sort;                                           // null: the best first
         bool down, away;
         bool old = true, chooseWhenDone;                       // old: the list on the screen is not yet for the words in the box
@@ -153,6 +106,7 @@ namespace Sokol.Pc
         const int MostTabs = 50;
         readonly List<Tab> tabs = new List<Tab>(), closed = new List<Tab>();
         Tab tab;                                               // the one in front; the fields above belong to it
+        List<string> hidden;                                   // what this person does not want to see (class Hiding)
         bool loading;                                          // the box is filled by the window, not by a person
 
         static CultureInfo MakeCulture() { var c = (CultureInfo)CultureInfo.GetCultureInfo("sl-SI").Clone(); c.NumberFormat.NumberGroupSeparator = "."; return c; }
@@ -160,74 +114,62 @@ namespace Sokol.Pc
         public Window()
         {
             Text = "SOKOL";
-            Font = SystemFonts.MessageBoxFont;
-            AutoScaleMode = AutoScaleMode.Dpi;
-            using (var g = CreateGraphics()) scale = g.DpiX / 96f;
-            Func<int, int> px = n => (int)(n * scale);
+            Font = Ui.Letters(Face.Usual, 14.5);
+            AutoScaleMode = AutoScaleMode.None;                // sizes come from Ui.Px
             StartPosition = FormStartPosition.CenterScreen;
-            Size = new Size(px(1040), px(640));
-            MinimumSize = new Size(Math.Max(px(560), row.Least(Font.Height) + px(24)), px(320));       // with bigger letters the title bar needs more room
+            var screen = Screen.PrimaryScreen.WorkingArea;
+            Size = new Size(Math.Min(screen.Width, Ui.Px(1120)), Math.Min(screen.Height, Ui.Px(720)));
+            using (var g = CreateGraphics()) MinimumSize = new Size(Math.Max((int)(560 * g.DpiX / 96), TabRow.Least() + 24), Math.Max((int)(320 * g.DpiX / 96), Ui.Px(280)));       // with bigger letters the title bar needs more room
             using (var s = typeof(Window).Assembly.GetManifestResourceStream("sokol.ico")) if (s != null) Icon = new Icon(s);
-            row.Picture = new Icon(Icon, SystemInformation.SmallIconSize);
 
-            box.Font = new Font(Font.FontFamily, 14);
-            box.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            box.Margin = new Padding(0, 0, px(8), 0);
-            kind.Items.AddRange(KindNames);
-            kind.SelectedIndex = 0;
-            kind.Font = new Font(Font.FontFamily, 11);
-            kind.Width = px(130);
-            kind.Anchor = AnchorStyles.None;
-            kind.Margin = new Padding(0, 0, px(8), 0);
-            settings.Anchor = AnchorStyles.None;
-            settings.Margin = Padding.Empty;
-            var top = new TableLayoutPanel { Dock = DockStyle.Top, ColumnCount = 3, RowCount = 1, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(px(10)) };
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            top.Controls.Add(box, 0, 0);
-            top.Controls.Add(kind, 1, 0);
-            top.Controls.Add(settings, 2, 0);
+            box = field.Box;
+            left = bottom.Left_;
+            hidden = Hiding.Read(memory["skrij"]);
+            row.Height = Ui.Px(48);
+            top.Height = Ui.Px(66);
+            top.Controls.Add(field);
+            top.Controls.Add(kind);
+            top.Layout += (s, e) => PlaceTop();
+            middle.Padding = new Padding(Ui.Px(8));
+            middle.Controls.Add(sheet);
+            sheet.Inside.Controls.Add(note);
+            sheet.Inside.Controls.Add(list);
 
-            icons.ImageSize = new Size(px(16), px(16));
+            icons.ImageSize = new Size(Math.Min(256, Ui.Px(40)), Math.Min(256, CalmList.RowHeight - 1));
+            icons.Images.Add(new Bitmap(icons.ImageSize.Width, icons.ImageSize.Height));
             list.SmallImageList = icons;
+            list.FileAt = i => i >= 0 && i < answer.Items.Count ? answer.Items[i] : null;
             list.AllowColumnReorder = true;
             string[] by = memory["razvrsti"].Split(':');
             sort = Array.Find(Columns, k => k.Code == by[0]);
             down = sort != null && by.Length > 1 && by[1] == "dol";
             tabs.Add(tab = new Tab());                         // the tabs of the last time come when the window shows
+            if (memory["videz"] != "3") { memory["stolpci"] = Regex.Replace(memory["stolpci"], ":\\d+", ""); memory["videz"] = "3"; }       // widths from before version 0.3 were for smaller letters
             SetColumns(memory["stolpci"]);
-            note.BackColor = list.BackColor;
-            note.ForeColor = SystemColors.GrayText;
-            note.Font = new Font(Font.FontFamily, 11);
-            bottom.Items.AddRange(new ToolStripItem[] { left, right });
-            bottom.ShowItemToolTips = false;
-            bottom.Renderer = new Look.Bottom();
-            BackColor = Look.Bar;
-            var middle = new Panel { Dock = DockStyle.Fill };
-            middle.Controls.Add(note);
-            middle.Controls.Add(list);
+            Dress();
             Controls.Add(middle);
             Controls.Add(top);
             Controls.Add(row);
             Controls.Add(bottom);
 
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("Odpri", null, (s, e) => Open());
-            menu.Items[0].Font = new Font(menu.Font, FontStyle.Bold);
-            menu.Items.Add("Odpri mapo", null, (s, e) => OpenFolder());
-            menu.Items.Add("Kopiraj", null, (s, e) => CopyFiles());
-            menu.Items.Add("Kopiraj pot", null, (s, e) => CopyPath());
-            ((ToolStripMenuItem)menu.Items[0]).ShortcutKeyDisplayString = "Enter";
-            ((ToolStripMenuItem)menu.Items[1]).ShortcutKeyDisplayString = "Ctrl+Enter";
-            ((ToolStripMenuItem)menu.Items[2]).ShortcutKeyDisplayString = "Ctrl+C";
-            ((ToolStripMenuItem)menu.Items[3]).ShortcutKeyDisplayString = "Ctrl+Shift+C";
-            var columns = new ToolStripMenuItem("Stolpci");
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add(columns);
-            menu.Opening += (s, e) => { e.Cancel = Chosen() == null; FillColumnMenu(columns.DropDownItems); };
+            var menu = new Popup();
+            menu.Add("Odpri", "open", Open, "Enter");
+            menu.Add("Odpri mapo", "folder", OpenFolder, "Ctrl+Enter");
+            menu.Add("Kopiraj", "copy", CopyFiles, "Ctrl+C");
+            menu.Add("Kopiraj pot", "path", CopyPath, "Ctrl+Shift+C");
+            menu.Line();
+            var hide = menu.Add("Ne pokaži več", "hide", HideChosen);
+            var columns = menu.Add("Stolpci", "columns", null);
             columns.DropDownItems.Add("");                     // so that it has an arrow from the beginning
-            var titles = new ContextMenuStrip();
+            menu.Opening += (s, e) =>
+            {
+                e.Cancel = Chosen() == null;
+                string x = EndingOfChosen();
+                hide.Visible = x != null;
+                hide.Text = hide.AccessibleName = "Ne pokaži več datotek ." + x;
+                FillColumnMenu(columns.DropDownItems);
+            };
+            var titles = new Popup();
             list.TitleMenu += at => { FillColumnMenu(titles.Items); titles.Show(at); };
             list.ContextMenuStrip = menu;
 
@@ -239,15 +181,17 @@ namespace Sokol.Pc
             list.ColumnReordered += (s, e) => BeginInvoke((Action)(() => memory["stolpci"] = GetColumns()));     // afterwards: now the old places still hold
             list.KeyDown += ListKey;
             box.KeyDown += BoxKey;
-            box.TextChanged += (s, e) => { if (loading) return; old = true; chooseWhenDone = false; typing.Stop(); typing.Start(); ShowTabs(); };
-            kind.SelectedIndexChanged += (s, e) => { if (loading) return; ShowTabs(); Search(true); };
+            box.TextChanged += (s, e) => { if (loading) return; old = true; chooseWhenDone = false; tab.Everything = false; typing.Stop(); typing.Start(); ShowTabs(); };
+            kind.Changed += () => { if (loading) return; ShowTabs(); Search(true); };
             row.Choose += i => ToTab(tabs[i]);
             row.Shut += i => CloseTab(tabs[i]);
             row.New += () => NewTab(new Tab { Sort = sort, Down = down }, tabs.Count);
             row.Moved += (from, to) => { var t = tabs[from]; tabs.RemoveAt(from); tabs.Insert(to, t); ShowTabs(); };
             row.Menu += TabMenu;
             row.ShowAll += AllTabs;
-            settings.Click += (s, e) => AskServer();
+            row.Main += MainMenu;
+            note.Button.Click += (s, e) => AskSettings();
+            bottom.More.Click += (s, e) => { tab.Everything = !tab.Everything; box.Focus(); Search(true); };
             typing.Tick += (s, e) => { typing.Stop(); Search(true); };
             watch.Tick += async (s, e) => await Watch();
             Shown += (s, e) =>
@@ -256,7 +200,7 @@ namespace Sokol.Pc
                 Native.Name(box, box.AccessibleName);
                 Fit();
                 RememberedTabs();
-                if (memory["streznik"].Length == 0) AskServer(); else Connect(memory["streznik"]);
+                if (memory["streznik"].Length == 0) AskSettings(); else Connect(memory["streznik"]);
                 box.Focus();
             };
             FormClosing += (s, e) => { memory["stolpci"] = GetColumns(); RememberTabs(); };
@@ -266,8 +210,27 @@ namespace Sokol.Pc
         protected override void OnSystemColorsChanged(EventArgs e)
         {
             base.OnSystemColorsChanged(e);
-            BackColor = Look.Bar;
+            Dress();
             Invalidate(true);
+        }
+
+        void Dress()
+        {
+            BackColor = middle.BackColor = sheet.BackColor = Look.Floor;
+            top.BackColor = field.BackColor = kind.BackColor = sheet.Inside.BackColor = list.BackColor = note.BackColor = bottom.BackColor = Look.Plate;
+            list.ForeColor = Look.InkOnPlate;
+        }
+
+        /// <summary>The box gets the room that the kinds of files leave. In a narrow window these are one button with a menu.</summary>
+        void PlaceTop()
+        {
+            int edge = Ui.Px(12), gap = Ui.Px(10), high = Ui.Px(42), room = top.ClientSize.Width - 2 * edge - gap;
+            if (room < 50) return;
+            bool small = room - kind.Best.Width < Ui.Px(300);
+            var k = small ? kind.Least : kind.Best;
+            kind.Small = small;
+            field.SetBounds(edge, edge, room - k.Width, high);
+            kind.SetBounds(edge + room - k.Width + gap, edge, k.Width, high);
         }
 
         protected override void WndProc(ref Message m)
@@ -303,14 +266,14 @@ namespace Sokol.Pc
             var clock = Stopwatch.StartNew();
             try
             {
-                var a = await server.Search(box.Text, KindCodes[kind.SelectedIndex], sort == null ? "" : sort.Sort, down, mine.Token);
+                var a = await server.Search(box.Text, KindCodes[kind.Index], sort == null ? "" : sort.Sort, down, tab.Everything ? new List<string>() : Hiding.Endings(hidden), mine.Token);
                 if (mine.IsCancellationRequested) return;
                 Show(a, fromTop, clock.ElapsedMilliseconds);
             }
             catch (Exception e) when (e is HttpRequestException || e is OperationCanceledException || e is ObjectDisposedException) { if (!mine.IsCancellationRequested) Away(); }
             catch (Exception e) when (e is FormatException || e is ArgumentException || e is InvalidCastException || e is KeyNotFoundException || e is InvalidOperationException)
             {
-                if (!mine.IsCancellationRequested) Away("Na tem naslovu odgovarja nekaj, kar ni SOKOL. Preveri naslov v nastavitvah.");
+                if (!mine.IsCancellationRequested) Away("Na tem naslovu odgovarja nekaj, kar ni SOKOL\nPreveri naslov v nastavitvah.");
             }
         }
 
@@ -360,9 +323,12 @@ namespace Sokol.Pc
             }
             list.EndUpdate();
             list.Invalidate();
-            note.Visible = a.Items.Count == 0;
-            note.Text = a.Files == 0 ? (a.Listing ? "SOKOL še dela seznam. Počakaj malo." : "Seznam na strežniku je prazen.") : Advice();
-            right.Text = (a.Listing ? "Seznam še nastaja: " : "Na seznamu: ") + N(a.Files) + " datotek";
+            if (a.Items.Count > 0) note.Visible = false;
+            else if (a.Files > 0) note.Say(Advice(), "nothing");
+            else note.Say(a.Listing ? "SOKOL še dela seznam\nPočakaj malo." : "Seznam na strežniku je prazen", "search");
+            if (tab.Everything) bottom.Say("Prikazane so tudi skrite", "Skrij");
+            else bottom.Say("Skritih: " + N(a.Hidden), a.Hidden > 0 ? "Pokaži" : "");
+            bottom.State((a.Listing ? "Seznam še nastaja: " : "Na seznamu: ") + N(a.Files) + " datotek", N(a.Files) + " datotek", !a.Listing);
         }
 
         /// <summary>What to try when nothing was found; what people get wrong most often.</summary>
@@ -371,10 +337,10 @@ namespace Sokol.Pc
             string s = box.Text.Trim();
             if (s.IndexOfAny(new[] { '\\', '"' }) < 0)
             {
-                if (s.IndexOfAny(new[] { '*', '?' }) >= 0) return "Nič ni najdeno. Z zvezdico mora ustrezati celo ime; poskusi brez nje.";
-                if (s.IndexOfAny(new[] { ',', ';', '\n' }) >= 0 || s.IndexOf(" ali ", StringComparison.OrdinalIgnoreCase) >= 0) return "Nič ni najdeno. V imenu morajo biti vse besede. Za vsako številko odpri svoj zavihek (Ctrl+T).";
+                if (s.IndexOfAny(new[] { '*', '?' }) >= 0) return "Nič ni najdeno\nZ zvezdico mora ustrezati celo ime; poskusi brez nje.";
+                if (s.IndexOfAny(new[] { ',', ';', '\n' }) >= 0 || s.IndexOf(" ali ", StringComparison.OrdinalIgnoreCase) >= 0) return "Nič ni najdeno\nV imenu morajo biti vse besede. Za vsako številko odpri svoj zavihek (Ctrl+T).";
             }
-            return "Nič ni najdeno. Poskusi z manj besedami ali samo z začetkom besede.";
+            return "Nič ni najdeno\nPoskusi z manj besedami ali samo z začetkom besede.";
         }
 
         static string Key(Found f) { return f.Folder + "\\" + f.Name; }
@@ -388,10 +354,10 @@ namespace Sokol.Pc
             away = true;
             answer = new Answer();
             list.VirtualListSize = 0;
-            note.Visible = true;
-            note.Text = why ?? "SOKOL na naslovu " + memory["streznik"] + " ne odgovarja.\nPoskušam naprej. Preveri omrežje ali naslov v nastavitvah.";
-            left.Text = "Ni povezave";
-            right.Text = "";
+            note.Say(why ?? "SOKOL ne odgovarja\nNaslov je " + memory["streznik"] + ". Poskušam naprej. Preveri omrežje ali naslov v nastavitvah.", "away", true, true);
+            left.Text = "";
+            bottom.Say("", "");
+            bottom.State("Ni povezave", "", false);
         }
 
         static string N(long n) { return n.ToString("#,0", Slovenian); }
@@ -402,15 +368,7 @@ namespace Sokol.Pc
             var f = answer.Items[i];
             var texts = new string[list.Columns.Count];
             for (int c = 0; c < texts.Length; c++) texts[c] = ((Column)list.Columns[c].Tag).Text(f);
-            return new ListViewItem(texts) { ImageIndex = IconFor(f) };
-        }
-
-        /// <summary>By number: a list that asks for its rows (VirtualMode) does not know the pictures by name.</summary>
-        int IconFor(Found f)
-        {
-            string x = f.IsFolder ? "\\" : "." + Path.GetExtension(f.Name).TrimStart('.').ToLowerInvariant();
-            if (!icons.Images.ContainsKey(x)) { var b = Native.Icon(x == "." ? "" : x, f.IsFolder) ?? new Bitmap(16, 16); icons.Images.Add(x, b); }
-            return icons.Images.IndexOfKey(x);
+            return new ListViewItem(texts) { ImageIndex = 0 };
         }
 
         // ---- tabs -----------------------------------------------------------------------------------------------------
@@ -425,7 +383,7 @@ namespace Sokol.Pc
         void Keep()
         {
             tab.Words = box.Text;
-            tab.Kind = kind.SelectedIndex;
+            tab.Kind = kind.Index;
             tab.Sort = sort;
             tab.Down = down;
         }
@@ -465,7 +423,7 @@ namespace Sokol.Pc
             loading = true;
             box.Text = t.Words;
             box.SelectionStart = box.TextLength;
-            kind.SelectedIndex = t.Kind;
+            kind.Index = t.Kind;
             loading = false;
             sort = t.Sort;
             down = t.Down;
@@ -475,7 +433,7 @@ namespace Sokol.Pc
             if (server != null && !away)
             {
                 if (t.Answer != null) { Fill(t.Answer, t.Chosen, t.Front, t.Top); left.Text = Summary(t.Answer); }
-                else { answer = new Answer(); list.SelectedIndices.Clear(); list.VirtualListSize = 0; note.Visible = false; left.Text = ""; }
+                else { answer = new Answer(); list.SelectedIndices.Clear(); list.VirtualListSize = 0; note.Visible = false; left.Text = ""; bottom.Say("", ""); }
             }
             if (t.InList && list.VirtualListSize > 0) list.Focus(); else box.Focus();
             ShowTabs();
@@ -517,33 +475,48 @@ namespace Sokol.Pc
         void TabMenu(int i, Point at)
         {
             var t = tabs[i];
-            var m = new ContextMenuStrip();
-            m.Items.Add(new ToolStripMenuItem("Nov zavihek", null, (s, e) => NewTab(new Tab { Sort = sort, Down = down }, tabs.Count)) { ShortcutKeyDisplayString = "Ctrl+T" });
-            m.Items.Add(new ToolStripMenuItem("Podvoji zavihek", null, (s, e) => { ShowTabs(); NewTab(new Tab { Words = t.Words, Kind = t.Kind, Sort = t.Sort, Down = t.Down }, tabs.IndexOf(t) + 1); }));
-            m.Items.Add(new ToolStripMenuItem("Znova odpri zaprti zavihek", null, (s, e) => Reopen()) { ShortcutKeyDisplayString = "Ctrl+Shift+T", Enabled = closed.Count > 0 });
-            m.Items.Add(new ToolStripSeparator());
-            m.Items.Add(new ToolStripMenuItem("Zapri zavihek", null, (s, e) => CloseTab(t)) { ShortcutKeyDisplayString = "Ctrl+W", Enabled = tabs.Count > 1 });
-            m.Items.Add(new ToolStripMenuItem("Zapri druge zavihke", null, (s, e) => { ToTab(t); foreach (var x in tabs.ToArray()) if (x != t) CloseTab(x); }) { Enabled = tabs.Count > 1 });
-            ShowOnce(m, at);
+            var m = new Popup();
+            m.Add("Nov zavihek", "plus", () => NewTab(new Tab { Sort = sort, Down = down }, tabs.Count), "Ctrl+T");
+            m.Add("Podvoji zavihek", "copy", () => { ShowTabs(); NewTab(new Tab { Words = t.Words, Kind = t.Kind, Sort = t.Sort, Down = t.Down }, tabs.IndexOf(t) + 1); });
+            m.Add("Znova odpri zaprti zavihek", "back", Reopen, "Ctrl+Shift+T").Enabled = closed.Count > 0;
+            m.Line();
+            m.Add("Zapri zavihek", "close", () => CloseTab(t), "Ctrl+W").Enabled = tabs.Count > 1;
+            m.Add("Zapri druge zavihke", "others", () => { ToTab(t); foreach (var x in tabs.ToArray()) if (x != t) CloseTab(x); }).Enabled = tabs.Count > 1;
+            m.Once(at);
         }
 
         void AllTabs(Point at)
         {
             ShowTabs();
-            var m = new ContextMenuStrip();
+            var m = new Popup();
             foreach (var x in tabs)
             {
                 var t = x;
                 string s = Title(t);
-                m.Items.Add(new ToolStripMenuItem((s.Length > 60 ? s.Substring(0, 60) + "…" : s).Replace("&", "&&"), null, (o, e) => ToTab(t)) { Checked = t == tab });
+                m.Add(s.Length > 60 ? s.Substring(0, 60) + "…" : s, t == tab ? "right" : "search", () => ToTab(t));
             }
-            ShowOnce(m, at);
+            m.Once(at);
         }
 
-        void ShowOnce(ContextMenuStrip m, Point at)
+        /// <summary>The menu under the name of the program.</summary>
+        void MainMenu(Point at)
         {
-            m.Closed += (s, e) => BeginInvoke((Action)m.Dispose);        // afterwards: the click still has to arrive
-            m.Show(at);
+            var m = new Popup();
+            m.Add("Nastavitve…", "gear", () => AskSettings());
+            m.Line();
+            m.Add("O programu", "info", About);
+            m.Once(at);
+        }
+
+        async void About()
+        {
+            string on = "Strežnik: ni povezave";
+            if (server != null)
+                try { await server.Change(CancellationToken.None); on = "Strežnik: različica " + server.Version + " (" + memory["streznik"] + ")"; }
+                catch (Exception) { }                          // the window says elsewhere that the server is away
+            if (IsDisposed) return;
+            using (var d = new AboutDialog(on)) d.Ask(this);
+            box.Focus();
         }
 
         /// <summary>Several tabs are there again after the next start. A single one begins empty, as somebody who only wants to search expects.</summary>
@@ -590,6 +563,7 @@ namespace Sokol.Pc
             else if (k == (Keys.Control | Keys.Shift | Keys.Tab) || k == (Keys.Control | Keys.PageUp)) ToTab(tabs[(i + n - 1) % n]);
             else if (k >= (Keys.Control | Keys.D1) && k <= (Keys.Control | Keys.D8)) { int x = k - (Keys.Control | Keys.D1); if (x < n) ToTab(tabs[x]); }
             else if (k == (Keys.Control | Keys.D9)) ToTab(tabs[n - 1]);                                                  // the last one, as in browsers
+            else if (k == Keys.F10) { if (!held) row.OpenMain(); }
             else return base.ProcessCmdKey(ref m, k);
             return true;
         }
@@ -608,12 +582,14 @@ namespace Sokol.Pc
 
         void ShowArrow()
         {
+            list.Sorted = sort;
+            list.Down = down;
             foreach (ColumnHeader h in list.Columns) { var k = (Column)h.Tag; h.Text = k.Title + (k != sort ? "" : down ? "  ▼" : "  ▲"); }
         }
 
         readonly Dictionary<Column, int> wanted = new Dictionary<Column, int>();     // how wide the person wants them; in a narrow window some are narrower
         bool fitting;
-        int LeastName { get { return Font.Height * 7; } }      // so that a drawing number can always be read
+        static int LeastName { get { return Ui.Px(150); } }     // so that a drawing number can always be read
 
         /// <summary>In a narrow window first the folder and then the name give room, so that size and date stay in sight. In a wide one they are as before.</summary>
         void Fit()
@@ -627,7 +603,7 @@ namespace Sokol.Pc
                 {
                     var k = (Column)h.Tag;
                     if (k.Code != code) continue;
-                    int w = Math.Min(wanted[k], Math.Max(wanted[k] - Math.Max(0, over), Font.Height * (code == "ime" ? 11 : 6)));
+                    int w = Math.Min(wanted[k], Math.Max(wanted[k] - Math.Max(0, over), Ui.Px(code == "ime" ? 190 : 70)));
                     over -= wanted[k] - w;
                     if (h.Width != w) h.Width = w;
                 }
@@ -640,7 +616,7 @@ namespace Sokol.Pc
             var l = new List<ColumnHeader>();
             foreach (ColumnHeader h in list.Columns) l.Add(h);
             l.Sort((x, y) => x.DisplayIndex.CompareTo(y.DisplayIndex));
-            return string.Join(",", l.ConvertAll(h => ((Column)h.Tag).Code + ":" + (int)Math.Round((wanted.ContainsKey((Column)h.Tag) ? wanted[(Column)h.Tag] : h.Width) / scale)));
+            return string.Join(",", l.ConvertAll(h => ((Column)h.Tag).Code + ":" + (int)Math.Round((wanted.ContainsKey((Column)h.Tag) ? wanted[(Column)h.Tag] : h.Width) / Ui.Factor)));
         }
 
         /// <summary>Shows these columns. Anything that is not understood is left out; empty means the usual ones.</summary>
@@ -664,7 +640,7 @@ namespace Sokol.Pc
             list.Columns.Clear();
             // In the list itself they are always in the usual order, so the icon stays with the name; only the place on the screen is different.
             foreach (var k in Columns)
-                if (order.Contains(k)) list.Columns.Add(new ColumnHeader { Text = k.Title, Tag = k, Width = (int)((wide.ContainsKey(k) ? wide[k] : k.Width) * scale), TextAlign = k.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left });
+                if (order.Contains(k)) list.Columns.Add(new ColumnHeader { Text = k.Title, Tag = k, Width = (int)((wide.ContainsKey(k) ? wide[k] : k.Width) * Ui.Factor), TextAlign = k.Right ? HorizontalAlignment.Right : HorizontalAlignment.Left });
             for (int i = 0; i < order.Count; i++)
                 foreach (ColumnHeader h in list.Columns) if (h.Tag == order[i]) { h.DisplayIndex = i; break; }
             if (sort != null && !order.Contains(sort)) SortBy(null);          // nobody could see why the list is in this order
@@ -689,11 +665,13 @@ namespace Sokol.Pc
             {
                 var k = x;
                 bool shown = now.Contains("," + k.Code + ":");
-                items.Add(new ToolStripMenuItem(k.Title, null, (s, e) => Toggle(k, shown)) { Checked = shown, Enabled = k != Columns[0] });
+                var i = Popup.Add(items, k.Title, null, () => Toggle(k, shown));
+                i.Checked = shown;
+                i.Enabled = k != Columns[0];
             }
             items.Add(new ToolStripSeparator());
-            items.Add(new ToolStripMenuItem("Najboljše ujemanje najprej", null, (s, e) => SortBy(null)) { Checked = sort == null });
-            items.Add(new ToolStripMenuItem("Ponastavi stolpce", null, (s, e) => { SetColumns(""); memory["stolpci"] = GetColumns(); }));
+            Popup.Add(items, "Najboljše ujemanje najprej", null, () => SortBy(null)).Checked = sort == null;
+            Popup.Add(items, "Ponastavi stolpce", "again", () => { SetColumns(""); memory["stolpci"] = GetColumns(); });
         }
 
         void Toggle(Column k, bool shown)
@@ -702,6 +680,37 @@ namespace Sokol.Pc
             if (shown) l.RemoveAll(x => x.StartsWith(k.Code + ":")); else l.Add(k.Code);
             SetColumns(string.Join(",", l));
             memory["stolpci"] = GetColumns();
+        }
+
+        // ---- hidden files ---------------------------------------------------------------------------------------------
+
+        /// <summary>The ending of the chosen files, if all have the same one and it may be hidden from the menu.</summary>
+        string EndingOfChosen()
+        {
+            string x = null;
+            foreach (var f in AllChosen())
+            {
+                string y = Hiding.Of(f);
+                if (y == null || x != null && x != y) return null;
+                x = y;
+            }
+            return x != null && Hiding.Endings(hidden).Contains(x) ? null : x;          // it is hidden already and only shown for now
+        }
+
+        void HideChosen()
+        {
+            string x = EndingOfChosen();
+            if (x == null) return;
+            var l = new List<string>(hidden) { "." + x };
+            Hide(l);
+            Search(true);
+        }
+
+        void Hide(List<string> l)
+        {
+            hidden = l;
+            memory["skrij"] = Hiding.Write(l);
+            foreach (var t in tabs) { t.Answer = null; t.Everything = false; }
         }
 
         // ---- opening --------------------------------------------------------------------------------------------------
@@ -719,20 +728,20 @@ namespace Sokol.Pc
         {
             if (f == null) return false;
             if (f.Full.Length > 0) return true;
-            Say("Strežnik ne ve, kako se ta mapa odpre na tvojem računalniku.\nNa strežniku zaženi »sokol setup« in vpiši pot do mape na drugih računalnikih.");
+            Question.Tell(this, "Tega ne morem odpreti", "", "Strežnik ne ve, kako se ta mapa odpre na tvojem računalniku. Na strežniku zaženi »sokol setup« in vpiši pot do mape na drugih računalnikih.");
             return false;
         }
 
         void Open()
         {
             var all = AllChosen();
-            if (all.Count > 5 && MessageBox.Show(this, "Izbranih je " + N(all.Count) + ". Res odprem vse?", "SOKOL", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            if (all.Count > 5 && !Question.Yes(this, "Izbranih je " + N(all.Count) + ". Res odprem vse?", "", "")) return;
             foreach (var f in all) { if (!CanOpen(f)) return; OpenOne(f); }
         }
 
         void OpenOne(Found f)
         {
-            if (!f.IsFolder && Programs.Contains(Path.GetExtension(f.Name)) && MessageBox.Show(this, f.Name + "\n\nTo je program, ne dokument. Ga res zaženem?", "SOKOL", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            if (!f.IsFolder && Programs.Contains(Path.GetExtension(f.Name)) && !Question.Yes(this, "To je program, ne dokument. Ga res zaženem?", f.Name, "")) return;
             Start(new ProcessStartInfo(f.Full) { UseShellExecute = true, WorkingDirectory = f.IsFolder ? f.Full : f.Folder }, f);
         }
 
@@ -791,15 +800,15 @@ namespace Sokol.Pc
                 string bad = null;
                 try
                 {
-                    if (!(f.IsFolder ? Directory.Exists(f.Full) : File.Exists(f.Full))) bad = "Tega ne morem odpreti:\n" + f.Full + "\n\nPreveri, ali imaš dostop do te mape v Raziskovalcu. Če je datoteka pravkar izbrisana ali premaknjena, išči še enkrat.";
+                    if (!(f.IsFolder ? Directory.Exists(f.Full) : File.Exists(f.Full))) bad = "Preveri, ali imaš dostop do te mape v Raziskovalcu. Če je datoteka pravkar izbrisana ali premaknjena, išči še enkrat.";
                     else Process.Start(what);
                 }
                 catch (Win32Exception e)
                 {
                     if (e.NativeErrorCode == 1155) { try { Process.Start("rundll32.exe", "shell32.dll,OpenAs_RunDLL " + f.Full); } catch (Win32Exception) { } }    // no program for this kind: Windows asks which
-                    else if (e.NativeErrorCode != 1223) bad = "Tega ne morem odpreti:\n" + f.Full + "\n\n" + e.Message;       // 1223: the person said no
+                    else if (e.NativeErrorCode != 1223) bad = e.Message;       // 1223: the person said no
                 }
-                try { BeginInvoke((Action)(() => { left.Text = bad == null ? "Odprto: " + f.Name : "Ni odprto: " + f.Name; if (bad != null) Say(bad); })); }
+                try { BeginInvoke((Action)(() => { left.Text = bad == null ? "Odprto: " + f.Name : "Ni odprto: " + f.Name; if (bad != null) Question.Tell(this, "Tega ne morem odpreti", f.Full, bad); })); }
                 catch (InvalidOperationException) { }          // the window was closed meanwhile
             }) { IsBackground = true };
             t.SetApartmentState(ApartmentState.STA);
@@ -816,7 +825,7 @@ namespace Sokol.Pc
                 bool good = old.Length == 0;
                 if (!good && refused.Add(key + s.Value))       // asked once; until there is a yes nothing there can be opened
                 {
-                    good = MessageBox.Show(this, "Strežnik pravi, da je mapa »" + s.Key + "« zdaj tukaj:\n" + s.Value + "\n\nPrej je bila tukaj:\n" + old + "\n\nJe to prav?", "SOKOL", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                    good = Question.Yes(this, "Strežnik pravi, da je mapa »" + s.Key + "« zdaj tukaj:", s.Value, "Prej je bila tukaj: " + old + "\nJe to prav?");
                 }
                 if (good) memory[key] = s.Value;
                 else foreach (var f in a.Items) if (f.Root == s.Key) f.Full = "";
@@ -860,36 +869,18 @@ namespace Sokol.Pc
             e.Handled = e.SuppressKeyPress = true;
         }
 
-        void Say(string what) { MessageBox.Show(this, what, "SOKOL", MessageBoxButtons.OK, MessageBoxIcon.Information); }
-
-        void AskServer()
+        void AskSettings()
         {
-            using (var d = new Form { Text = "SOKOL – nastavitve", BackColor = Look.Bar, Font = Font, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink })
+            using (var d = new SettingsDialog(memory["streznik"], hidden))
             {
-                var p = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(14), ColumnCount = 1 };
-                var text = new TextBox { Text = memory["streznik"], Width = Width / 3, AccessibleName = "Ime ali naslov strežnika", Margin = new Padding(3, 6, 3, 6) };
-                var about = new Label { AutoSize = true, ForeColor = Look.Soft, MaximumSize = new Size(Width / 3, 0), Text = "Na primer STREZNIK ali 192.168.1.10. Na strežniku ga pokaže »sokol status«." };
-                var ok = new Button { Text = "V redu", AutoSize = true, UseVisualStyleBackColor = true, DialogResult = DialogResult.OK };
-                var no = new Button { Text = "Prekliči", AutoSize = true, UseVisualStyleBackColor = true, DialogResult = DialogResult.Cancel };
-                var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Anchor = AnchorStyles.Right, Margin = new Padding(0, 14, 0, 0) };
-                buttons.Controls.Add(no);
-                buttons.Controls.Add(ok);
-                p.Controls.Add(new Label { Text = "Ime ali naslov strežnika, na katerem teče SOKOL:", AutoSize = true });
-                p.Controls.Add(text);
-                p.Controls.Add(about);
-                p.Controls.Add(buttons);
-                d.Controls.Add(p);
-                d.AcceptButton = ok;
-                d.CancelButton = no;
-                d.FormClosing += (s, e) =>
+                if (d.Ask(this) == DialogResult.OK)
                 {
-                    if (d.DialogResult != DialogResult.OK || Server.Clean(text.Text) != null) return;
-                    about.ForeColor = Color.Firebrick;
-                    about.Text = "To ne more biti naslov. Vpiši samo ime strežnika, na primer STREZNIK, ali številke, na primer 192.168.1.10.";
-                    e.Cancel = true;
-                };
-                if (d.ShowDialog(this) == DialogResult.OK) { memory["streznik"] = Server.Clean(text.Text); Connect(memory["streznik"]); }
-                else if (server == null) { note.Visible = true; note.Text = "V nastavitvah vpiši ime strežnika, na katerem teče SOKOL."; }
+                    bool other = Hiding.Write(d.Hidden) != Hiding.Write(hidden);
+                    if (other) Hide(d.Hidden);
+                    if (server == null || d.Address != memory["streznik"]) { memory["streznik"] = d.Address; Connect(d.Address); }
+                    else if (other) Search(true);
+                }
+                else if (server == null) note.Say("Kje je strežnik?\nV nastavitvah vpiši ime strežnika, na katerem teče SOKOL.", "gear", false, true);
             }
             box.Focus();
         }
