@@ -269,6 +269,16 @@ class Installed(unittest.TestCase):
         write(self.d + "\\po posodobitvi.dwg")
         same(self.sova, self.d, 10)
 
+    def test_10b_stopped_while_it_starts(self):
+        """Setup closed in the middle and started again at once finds a service that is just starting."""
+        for i in range(8):
+            cmd("net", "stop", "Sokol")
+            cmd("sc.exe", "start", "Sokol")
+            t = sokol(self.exe, "setup")
+            self.assertIn("Posodobljeno", t)
+        self.page.enter()
+        same(self.sova, self.d, 20)
+
     def test_11_second_folder_through_a_group(self):
         """A local group may already read the folder: the service is only added to it."""
         e = TOP + "\\Arhiv"

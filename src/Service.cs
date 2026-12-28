@@ -181,13 +181,17 @@ static unsafe partial class Scm
         if (State() is not { } was) return;
         System.Diagnostics.Process? p = null;
         try { if (was.Pid != 0) p = System.Diagnostics.Process.GetProcessById(was.Pid); } catch (ArgumentException) { }
-        With(0x24, s =>
+        // A service that is just starting takes no commands (1061, 1052), so it is asked again and again. 1062: it does not run.
+        for (int i = 0; i < 300 && State() is { State: not 1 }; i++)
         {
-            Service.Status st;
-            if (!ControlService(s, 1, &st) && Marshal.GetLastPInvokeError() is var e and not (1062 or 1061)) throw new Win32Exception(e);
-            return 0;
-        });
-        for (int i = 0; i < 300 && State() is { State: not 1 }; i++) Thread.Sleep(100);
+            With(0x24, s =>
+            {
+                Service.Status st;
+                if (!ControlService(s, 1, &st) && Marshal.GetLastPInvokeError() is var e and not (1062 or 1061 or 1052)) throw new Win32Exception(e);
+                return 0;
+            });
+            Thread.Sleep(100);
+        }
         if (State() is { State: not 1 } || p != null && !p.WaitForExit(15_000)) throw new TimeoutException("Storitev se ne ustavi.");
     }
 

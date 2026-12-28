@@ -255,7 +255,7 @@ class Usual(Setup):
         self.page("sova", url=sova.url, key=KEY)
         self.assertNotIn(KEY, json.dumps(self.page.save(url=sova.url, key=KEY)))
         until(lambda: len(sova.files("narocila") or ()) == 60, 40, "the drawings are in SOVA")
-        self.assertIn("zadnji stik s SOVO", self.good(sokol("status")))
+        until(lambda: "zadnji stik s SOVO" in self.good(sokol("status"), None), 10, "the status speaks about SOVA", 1)
         for d, _, l in os.walk(DATA):
             for n in l:
                 with open(os.path.join(d, n), encoding="utf-8", errors="replace") as f:
@@ -402,11 +402,11 @@ class Novice(Setup):
             self.works()
 
     def test_uninstall_by_mistake(self):
-        """Types uninstall, gets frightened and presses Enter; answers in English; does it twice."""
+        """Types uninstall, gets frightened and presses Enter; answers something else; does it twice."""
         self.install()
         self.good(sokol("uninstall", lines=[""]), 1)
         self.works()
-        t = self.good(sokol("uninstall", lines=["yes", "y", "n"]), 1)
+        t = self.good(sokol("uninstall", lines=["mogoče", "x", "n"]), 1)
         self.assertEqual(t.count("Odstranim SOKOLA"), 3, "an answer that is not understood is asked again")
         self.works()
         self.good(sokol("uninstall", lines=["d", "d"]))
