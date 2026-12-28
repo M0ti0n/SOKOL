@@ -13,6 +13,8 @@ namespace Sokol.Pc
 
         public Popup() { Dress(this); }
 
+        protected override void OnOpening(System.ComponentModel.CancelEventArgs e) { base.OnOpening(e); Measure(this); }          // afterwards: only then the words are right
+
         public ToolStripMenuItem Add(string text, string picture, Action run, string keys = "") { return Add(Items, text, picture, run, keys); }
 
         /// <summary>picture: null for a line that can be ticked</summary>
@@ -33,9 +35,9 @@ namespace Sokol.Pc
             m.Padding = new Padding(Ui.Px(5));
             m.BackColor = Look.Plate;
             var menu = m as ToolStripDropDownMenu;
-            if (menu != null) { menu.ShowImageMargin = true; menu.ShowCheckMargin = false; }          // without any margin Windows would make the menu narrower than its lines
+            if (menu != null) { menu.ShowImageMargin = true; menu.ShowCheckMargin = false; }
             m.HandleCreated += (s, e) => Ui.RoundWindow(m.Handle);
-            m.Opening += (s, e) => Measure(m);
+            if (!(m is Popup)) m.Opening += (s, e) => Measure(m);
         }
 
         /// <summary>Every line gets its size here, because the picture and the keys are drawn by <see cref="Painter"/>.</summary>
@@ -48,6 +50,7 @@ namespace Sokol.Pc
                 if (x == null) continue;
                 wide = Math.Max(wide, Ui.Px(42) + Ui.Wide(x.Text.Replace("&&", "&"), Face.Strong, 15) + (string.IsNullOrEmpty(x.ShortcutKeyDisplayString) ? 0 : Ui.Px(22) + Ui.Wide(x.ShortcutKeyDisplayString, Face.Usual, 13.5)) + Ui.Px(x.HasDropDownItems ? 38 : 19));
             }
+            m.MinimumSize = new Size(wide + 2, 0);             // Windows would make it a little narrower than its lines
             foreach (ToolStripItem i in m.Items)
             {
                 i.AutoSize = false;
