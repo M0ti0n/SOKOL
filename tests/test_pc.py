@@ -588,9 +588,11 @@ public static class Reader {
         # double click: the whole screen, and back; the size must not change with the times
         time.sleep(1)
         for i in range(3):
-            self.mouse(empty, y)
-            u.mouse_event(2, 0, 0, 0, 0)
-            u.mouse_event(4, 0, 0, 0, 0)
+            u.SetCursorPos(empty, y)
+            time.sleep(0.7)
+            for what in (2, 4, 2, 4):
+                u.mouse_event(what, 0, 0, 0, 0)
+                time.sleep(0.05)
             until(lambda: u.IsZoomed(h), 5, "the whole screen")
             time.sleep(0.7)
             l2, t2, r2, b2 = place(row)
