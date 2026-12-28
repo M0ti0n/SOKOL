@@ -157,7 +157,7 @@ namespace Sokol.Pc
                 {
                     var r = Place(i);
                     r.Width -= 2;                              // the blue between two tabs
-                    using (var b = new SolidBrush(i == active ? Look.Bar : i == under && !dragging ? Look.Hover : Look.Behind)) g.FillRectangle(b, r.Left, r.Top, r.Width, r.Height - (lines && i != active ? 1 : 0));
+                    using (var b = new SolidBrush(i == active ? Look.Bar : i == under && !dragging ? Look.Near : Look.Behind)) g.FillRectangle(b, r.Left, r.Top, r.Width, r.Height - (lines && i != active ? 1 : 0));
                     if (lines) g.DrawLines(line, new[] { new Point(r.Left, r.Bottom - 1), new Point(r.Left, r.Top), new Point(r.Right, r.Top), new Point(r.Right, r.Bottom - 1) });
                     if (i == active) using (var b = new SolidBrush(Look.Gold)) g.FillRectangle(b, r.Left, r.Top, r.Width, Math.Max(3, Unit / 5));
                     TextRenderer.DrawText(g, titles[i], Font, WordsPlace(i), Look.Ink, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Left);

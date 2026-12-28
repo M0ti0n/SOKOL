@@ -10,8 +10,9 @@ namespace Sokol.Pc
     {
         static Color Or(int color, Color system) { return SystemInformation.HighContrast ? system : Color.FromArgb(255, Color.FromArgb(color)); }
         public static Color Row { get { return Or(0x8CC3EC, SystemColors.Control); } }            // the title bar
-        public static Color Behind { get { return Or(0x74B0DD, SystemColors.Control); } }         // a tab that is not in front
-        public static Color Hover { get { return Or(0xB0D8F5, SystemColors.Control); } }          // the same under the mouse, and the buttons
+        public static Color Behind { get { return Or(0x5C9ED1, SystemColors.Control); } }         // a tab that is not in front
+        public static Color Hover { get { return Or(0xB0D8F5, SystemColors.Control); } }          // a button of the window under the mouse
+        public static Color Near { get { return Or(0x79B4E0, SystemColors.Control); } }           // a tab that is not in front, under the mouse
         public static Color Ink { get { return Or(0x16242B, SystemColors.ControlText); } }        // the words on these blues
         public static Color Asleep { get { return Or(0x46606E, SystemColors.GrayText); } }        // the buttons of a window that is not in front
         public static Color Gold { get { return Or(0xF2B705, SystemColors.Highlight); } }         // marks the tab in front
