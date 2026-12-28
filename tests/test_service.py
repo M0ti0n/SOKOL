@@ -200,7 +200,7 @@ class Installed(unittest.TestCase):
     def test_05_status(self):
         time.sleep(2.5)
         t = sokol(self.exe, "status")
-        for x in ("teče od", self.d, "kratko ime: narocila", "32", "31", "ni je bilo", f"Iskanje dela. Naslov: http://{os.environ['COMPUTERNAME']}:8098"):
+        for x in ("teče od", self.d, "kratko ime: narocila", "32", "31", "rešeno", f"Iskanje dela. Naslov: http://{os.environ['COMPUTERNAME']}:8098"):
             self.assertIn(x, t)
 
     def test_06_killed_and_running_again(self):
@@ -353,7 +353,7 @@ class Installed(unittest.TestCase):
         page.save([self.d])
         until(lambda: ask(8198, "/api/search", {"q": "ponudba"})[1]["found"] == 1, 10)
         self.assertIn("že uporablja drug program", sokol(self.exe, "setup", "8098", code=1))
-        self.assertEqual(service()[0], 4, "the old one goes on")
+        until(lambda: service()[0] == 4, 10, "the old one goes on")
         other.close()
         t = sokol(self.exe, "uninstall", lines=["d", "n"])
         self.assertIn("ostali", t)

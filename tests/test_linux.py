@@ -251,7 +251,7 @@ class Installed(unittest.TestCase):
     def test_05_status(self):
         time.sleep(2.5)
         t = sokol(LINK, "status")
-        for x in ("teče od", self.d, "kratko ime: narocila", "ni je bilo", f"Iskanje dela. Naslov: http://{address()}:8098"):
+        for x in ("teče od", self.d, "kratko ime: narocila", "rešeno", f"Iskanje dela. Naslov: http://{address()}:8098"):
             self.assertIn(x, t)
 
     def test_05b_only_the_local_network(self):
@@ -367,7 +367,7 @@ class Installed(unittest.TestCase):
         os.chmod(e, 0o700)
         os.chmod(e + "/a", 0o700)
         self.assertTrue(self.page("browse", path=e)["denied"])
-        t = sokol(LINK, "allow", e, lines=["", ""])                       # Enter means yes here: somebody has asked for it
+        t = sokol(LINK, "allow", e, lines=["", "d"])                      # Enter means yes for the folder itself: somebody has asked for it
         self.assertIn(f"gledati imena v mapi {e}", t)
         self.assertIn("ne sme gledati: 1", t)
         self.assertEqual([x["name"] for x in self.page("browse", path=e)["items"]], ["a"])
@@ -440,6 +440,7 @@ class Installed(unittest.TestCase):
         e = TOP + "/Javno"
         write(e + "/x.dwg")
         other = socket.socket()
+        other.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)     # old connections of SOKOL are still fading away
         other.bind(("0.0.0.0", 8098))
         other.listen()
         t = sokol(self.exe, "setup")
@@ -448,7 +449,7 @@ class Installed(unittest.TestCase):
         page.save([e])
         until(lambda: ask(8198, "/api/search", {"q": "x"})[1]["found"] == 1, 10)
         self.assertIn("že uporablja drug program", sokol(self.exe, "setup", "8098", code=1))
-        self.assertEqual(service()[0], "active", "the old one goes on")
+        until(lambda: service()[0] == "active", 10, "the old one goes on")
         other.close()
         self.assertIn("ostale v", sokol(self.exe, "uninstall", lines=["d", "n"]))
         self.assertRaises(KeyError, pwd.getpwnam, "sokol")

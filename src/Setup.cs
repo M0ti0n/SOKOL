@@ -125,7 +125,7 @@ static partial class Setup
 
     static bool Free(int port)
     {
-        try { using var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Any, port) { ExclusiveAddressUse = true }; l.Start(); l.Stop(); return true; }
+        try { using var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Any, port) { ExclusiveAddressUse = OperatingSystem.IsWindows() }; l.Start(); l.Stop(); return true; }
         catch (System.Net.Sockets.SocketException) { return false; }
     }
 

@@ -184,8 +184,8 @@ Good: every command works as written, every answer looks as described, `status` 
 
 ### M02 Setup as a beginner
 
-Run `.\sokol.exe setup` without the guide. Press Enter at questions that you do not understand. Type a path of your own PC (`N:\`), a path that does not exist, a path in quotation marks, `da` or `yes` instead of `d`, a word instead of the port. Close the window in the middle, then start again.
-Good: every mistake is explained in one line and asked again; a half-finished setup leaves nothing broken; at the end you know what to do next.
+Run `.\sokol.exe setup` without the guide; it asks nothing. Open the address that it shows in a browser on another computer. Mistype the code, choose a password that is too short, choose a folder by clicking, then also by typing a path of your own PC (`N:\`) and one that does not exist, a folder that the service may not see (the page shows a command: run it), leave with unsaved changes, forget the password. Close the window of the setup in the middle, then start again. Do the same on the page with a phone or a tablet.
+Good: every mistake is explained in one line where you made it; a half-finished setup leaves nothing broken; you always know what to do next.
 
 ### M03 Understanding messages
 

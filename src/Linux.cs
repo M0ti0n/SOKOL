@@ -294,13 +294,14 @@ static partial class Linux
 
     public static bool Needed(Grant g, List<Root> roots) => roots.Any(r => Under(r.Path, g.Path));
 
-    static bool May(string how, string path) => Good("runuser", "-u", Account, "--", "test", how, path);
+    /// <summary>"find" really asks the system. "test" of newer Ubuntus (26.04) only looks at the old kind of rights and does not know ACLs.</summary>
+    static bool May(string how, string path) => Run("runuser", "-u", Account, "--", "find", path, "-maxdepth", "0", how, "-print") is (0, { Length: > 0 }, _);
 
     /// <summary>The first folder on the way that stops the service. null: nothing does.</summary>
     static string? Stopper(string path)
     {
-        for (int i = path.IndexOf('/', 1); i > 0; i = path.IndexOf('/', i + 1)) if (!May("-x", path[..i])) return path[..i];
-        return May("-x", path) && May("-r", path) ? null : path;
+        for (int i = path.IndexOf('/', 1); i > 0; i = path.IndexOf('/', i + 1)) if (!May("-executable", path[..i])) return path[..i];
+        return May("-executable", path) && May("-readable", path) ? null : path;
     }
 
     static string[] GiveCommand(Grant g) => g.Group switch
@@ -331,7 +332,7 @@ static partial class Linux
         Console.WriteLine("Preverjam podmape ...");
         int closed = (Run("runuser", "-u", Account, "--", "find", path, "-type", "d", "(", "!", "-readable", "-o", "!", "-executable", ")", "-prune", "-print")?.Out ?? "").Count(c => c == '\n');
         if (closed == 0) return true;
-        Console.WriteLine($"  Podmap, ki jih storitev ne sme gledati: {Setup.N(closed)}. Njihovih datotek SOKOL ne bi poznal.");
+        Console.WriteLine($"  Podmap, ki jih storitev ne sme gledati: {Setup.N(closed)}. Njihovih datotek SOKOL ne pozna. Če so zaprte namenoma, naj ostanejo: imena bi potem videli vsi v omrežju.");
         if (Run("setfacl", "--version") == null) { NoAcl(); return true; }
         var all = new Grant(path, "");
         Console.WriteLine("  Ta ukaz storitvi dovoli gledati imena v vseh podmapah. Pri novih datotekah bi storitev smela brati tudi vsebino, a SOKOL datotek nikoli ne odpre:");
