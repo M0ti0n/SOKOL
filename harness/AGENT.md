@@ -161,7 +161,7 @@ Several failed cases with the same reason are **one** problem. Before you report
 | `h_ui.Layout.test_every_state` | in the smallest window the hint after `Delete` was cut off |
 | `h_ui.ForEverybody.test_names_for_a_screen_reader` | the search box had no name for some screen readers |
 
-**Cases that have never been run.** Whoever wrote them only checked that they can be started. If one of them fails, look first whether the case itself is wrong:
+**Cases that have never been run.** They were written, but not tried on Windows. If one of them fails, look first whether the case itself is wrong:
 
 - everything in `h_tabs`, and the clicks on tabs in `h_monkey`
 - the changed `h_ui.ForEverybody.test_names_for_a_screen_reader`, and the four paths in `searches.json`
