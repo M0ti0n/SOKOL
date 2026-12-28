@@ -21,7 +21,7 @@ DPI = g.GetDeviceCaps(u.GetDC(None), 88)
 for _f in ("Barlow-Regular", "Barlow-Medium", "Barlow-SemiBold", "BarlowSemiCondensed-SemiBold"):      # the letters that the window has in itself, only for this process
     g.AddFontResourceExW(os.path.join(HERE, "..", "pc", "fonts", _f + ".ttf"), 0x10, None)
 USUAL, STRONG, TITLE = "Barlow", "Barlow SemiBold", "Barlow Semi Condensed SemiBold"
-NO_WORDS = ("Pobriši iskanje", "Zapri")             # buttons with only a cross
+KINDS = ("Vse", "Mape", "DWG, DXF", "STEP", "PDF", "Slike", "Dokumenti")
 LETTERS = 1.0                                      # how much bigger than usual Windows writes its texts now (class BigLetters in h_ui.py)
 
 
@@ -134,9 +134,9 @@ def layout(h, headers=True):
                 bad.append(f"lie over each other by {o[0]} x {o[1]} pixels: {say(a)} and {say(b)}")
     for x in seen:
         wide, high = x["box"][2] - x["box"][0], x["box"][3] - x["box"][1]
-        name = x["name"].removeprefix("Vrsta datoteke: ")
-        if x["type"] in ("Button", "RadioButton") and name and name not in NO_WORDS:
-            a, b = measure(name, 14 if high < 30 * LETTERS * DPI / 96 else 15, TITLE if x["type"] == "RadioButton" or name != x["name"] else STRONG) if own else measure(name, 12, "Segoe UI")
+        name = x["name"]
+        if x["type"] in ("Button", "RadioButton") and name:
+            a, b = measure(name, 14 if high < 30 * LETTERS * DPI / 96 else 15, TITLE if name in KINDS else STRONG) if own else measure(name, 12, "Segoe UI")
             if a + 6 > wide or b > high:
                 bad.append(f"text does not fit into the button: needs {a} x {b}, has {wide} x {high}: {say(x)}")
         elif x["type"] == "Text" and name and own and low and x["box"][1] >= low[1]:
@@ -279,6 +279,16 @@ class Window(Driver):
             u.keybd_event(key, 0, 1 if key in (0x26, 0x28) else 0, 0)
             u.keybd_event(key, 0, 3 if key in (0x26, 0x28) else 2, 0)
             time.sleep(0.02)
+
+    def kinds(self):
+        """[(words, box)] of the buttons for the kinds of files that can be seen now: seven, or in a narrow window one"""
+        l = []
+        for c in t.children(self.main()):
+            if t.text(c) in KINDS and "BUTTON" in t.kind(c).upper() and u.IsWindowVisible(c):
+                r = w.RECT()
+                u.GetWindowRect(c, ctypes.byref(r))
+                l.append((t.text(c), (r.left, r.top, r.right, r.bottom)))
+        return l
 
     def has_tabs(self):
         return any(t.text(c) == "Zavihki" for c in t.children(self.main()))

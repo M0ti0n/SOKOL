@@ -13,8 +13,10 @@ class Layout(Window):
         """where the controls are: from the left, from the top, from the right, height"""
         x, y, r, b = client(self.main())
         e = tree(self.main())
-        return {(k["type"], k["name"] if k["type"] != "Text" else ""): (k["box"][0] - x, k["box"][1] - y, r - k["box"][2], k["box"][3] - k["box"][1])
-                for k in e if k["type"] in ("Edit", "RadioButton", "Header") and k["box"] and not k["off"]}
+        here = [(k["type"], "", k["box"]) for k in e if k["type"] in ("Edit", "Header") and k["box"] and not k["off"]]
+        kinds = self.kinds()
+        here += [("kind" if len(kinds) > 1 else "one button", *k) for k in kinds]
+        return {(a, n): (q[0] - x, q[1] - y, r - q[2], q[3] - q[1]) for a, n, q in here}
 
     def test_every_size(self):
         self.open()
@@ -42,19 +44,16 @@ class Layout(Window):
         self.open()
         self.size(1000, 640)
         before = self.places()
-        self.assertEqual(len([k for k in before if k[0] == "RadioButton"]), 7)
+        self.assertEqual(len([k for k in before if k[0] == "kind"]), 7)
         for x, y in SIZES:
             self.size(x, y)
             now = self.places()
-            kinds = [k for k in now if k[0] == "RadioButton"]
             with self.subTest(size=f"{x}x{y}", what="kinds"):
-                self.assertIn(len(kinds), (0, 7))
-                if not kinds:
-                    self.assertTrue(any(k["name"] == "Vrsta datoteke: Vse" and not k["off"] for k in tree(self.main())), "no kinds at all")
+                self.assertIn(len(self.kinds()), (1, 7))
             for k in set(before) & set(now):
                 with self.subTest(size=f"{x}x{y}", control=k):
                     self.assertAlmostEqual(before[k][1], now[k][1], delta=1, msg="moved up or down")
-                    if k[0] == "RadioButton":
+                    if k[0] == "kind":
                         self.assertAlmostEqual(before[k][2], now[k][2], delta=1, msg="distance from the right edge")
                     elif k[0] == "Edit":
                         self.assertAlmostEqual(before[k][0], now[k][0], delta=1, msg="distance from the left edge")
@@ -123,7 +122,7 @@ class Layout(Window):
         self.size(560, 400)
         for i, text in enumerate(kinds):
             before = set(t.windows(self.p.pid))
-            b = next(x["box"] for x in tree(self.main()) if x["name"].startswith("Vrsta datoteke: "))
+            [(_, b)] = self.kinds()
             self.mouse((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
             m = t.until_value(lambda: next(iter(set(t.windows(self.p.pid)) - before), None))
             if not i:
@@ -133,7 +132,7 @@ class Layout(Window):
             time.sleep(0.5)
             with self.subTest(kind=text):
                 self.assertEqual([x for x in layout(self.main()) if "button" in x], [])
-                self.assertTrue(any(x["name"] == "Vrsta datoteke: " + text for x in tree(self.main())))
+                self.assertEqual([k[0] for k in self.kinds()], [text])
         self.size(1000, 640)
         self.click("Vse")
         time.sleep(0.5)
@@ -188,7 +187,7 @@ class Layout(Window):
         self.check_menu(self.menu_at(head.left + 60, (head.top + head.bottom) // 2), "menu-titles", lines)
         self.tap(0x1B)
         wide, high = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
-        u.SetWindowPos(self.main(), None, wide - int(300 * DPI / 96), high - int(180 * DPI / 96), 0, 0, 5)
+        u.SetWindowPos(self.main(), None, wide - int(300 * DPI / 96), high - int(280 * DPI / 96), 0, 0, 5)
         time.sleep(0.5)
         u.GetWindowRect(self.part("HEADER"), ctypes.byref(head))
         self.check_menu(self.menu_at(wide - 40, (head.top + head.bottom) // 2), "menu-in-the-corner", lines)
@@ -333,6 +332,12 @@ class ForEverybody(Window):
                     self.assertTrue(x["name"].strip())
         old, new = self.names(self.part("EDIT"))                        # the reader above gives the typed text as the name of a box, so this one is asked in the way of a real screen reader
         self.assertEqual((old, new), ("Išči", "Išči"))
+        self.type("plosca")
+        self.size(560, 400)
+        time.sleep(0.5)
+        said = [self.names(c) for c in t.children(self.main()) if "BUTTON" in t.kind(c).upper() and u.IsWindowVisible(c)]
+        self.assertIn(["Pobriši iskanje"] * 2, said)
+        self.assertIn(["Vrsta datoteke: Vse"] * 2, said)
 
     def test_tab_key(self):
         """The Tab key goes through box, kinds and list, comes back to the box, and nothing is left out."""

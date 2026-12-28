@@ -293,6 +293,10 @@ namespace Sokol.Pc
 
         public Size Best { get { return new Size(Way == Way.Link ? Ui.Wide(Text, Face.Strong, 14) + Ui.Px(10) : Math.Max(Ui.Px(104), Ui.Wide(Text, Face.Strong, 15) + Ui.Px(36)), Ui.Px(Way == Way.Link ? 26 : 40)); } }
 
+        /// <summary>For screen readers, when the words on the button do not say enough.</summary>
+        public string Said { set { AccessibleName = value; if (IsHandleCreated) Native.Name(this, value); } }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); if (AccessibleName != null) Native.Name(this, AccessibleName); }
+
         protected override void OnMouseEnter(EventArgs e) { over = true; Invalidate(); base.OnMouseEnter(e); }
         protected override void OnMouseLeave(EventArgs e) { over = down = false; Invalidate(); base.OnMouseLeave(e); }
         protected override void OnMouseDown(MouseEventArgs e) { down = true; Invalidate(); base.OnMouseDown(e); }
@@ -462,7 +466,7 @@ namespace Sokol.Pc
                 parts[value].Checked = true;
                 setting = false;
                 one.Text = parts[value].Text;
-                one.AccessibleName = Text + ": " + one.Text;
+                one.Said = Text + ": " + one.Text;
                 if (other && Changed != null) Changed();
             }
         }

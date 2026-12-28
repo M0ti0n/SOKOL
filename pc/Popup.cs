@@ -33,7 +33,7 @@ namespace Sokol.Pc
             m.Padding = new Padding(Ui.Px(5));
             m.BackColor = Look.Plate;
             var menu = m as ToolStripDropDownMenu;
-            if (menu != null) menu.ShowImageMargin = menu.ShowCheckMargin = false;
+            if (menu != null) { menu.ShowImageMargin = true; menu.ShowCheckMargin = false; }          // without any margin Windows would make the menu narrower than its lines
             m.HandleCreated += (s, e) => Ui.RoundWindow(m.Handle);
             m.Opening += (s, e) => Measure(m);
         }
@@ -46,7 +46,7 @@ namespace Sokol.Pc
             {
                 var x = i as ToolStripMenuItem;
                 if (x == null) continue;
-                wide = Math.Max(wide, Ui.Px(42) + Ui.Wide(x.Text.Replace("&&", "&"), Face.Strong, 15) + (string.IsNullOrEmpty(x.ShortcutKeyDisplayString) ? 0 : Ui.Px(22) + Ui.Wide(x.ShortcutKeyDisplayString, Face.Usual, 13.5)) + Ui.Px(x.HasDropDownItems ? 44 : 26));
+                wide = Math.Max(wide, Ui.Px(42) + Ui.Wide(x.Text.Replace("&&", "&"), Face.Strong, 15) + (string.IsNullOrEmpty(x.ShortcutKeyDisplayString) ? 0 : Ui.Px(22) + Ui.Wide(x.ShortcutKeyDisplayString, Face.Usual, 13.5)) + Ui.Px(x.HasDropDownItems ? 38 : 19));
             }
             foreach (ToolStripItem i in m.Items)
             {
@@ -80,10 +80,10 @@ namespace Sokol.Pc
             {
                 var i = (ToolStripMenuItem)e.Item;
                 var g = e.Graphics;
-                var r = Rectangle.FromLTRB(0, 0, Math.Min(i.Width, e.ToolStrip.ClientSize.Width - i.Bounds.Left - Ui.Px(5)), i.Height);       // Windows makes the menu a little narrower than its lines
+                var r = Rectangle.FromLTRB(0, 0, Math.Min(i.Width, e.ToolStrip.ClientSize.Width - i.Bounds.Left) - Ui.Px(5), i.Height);
                 var look = i.Tag as Look_ ?? new Look_();
                 bool on = i.Selected && i.Enabled || i.HasDropDownItems && i.DropDown.Visible;
-                if (on) Ui.Box(g, r, 6, Look.Chosen, Color.Empty);
+                if (on) Ui.Box(g, Rectangle.FromLTRB(Ui.Px(4), 0, r.Right, r.Bottom), 6, Look.Chosen, Color.Empty);
                 Color ink = !i.Enabled ? Look.Weak : on ? Look.OnChosen : Look.InkOnPlate;
                 int s = Ui.Px(20), y = (r.Height - s) / 2;
                 if (look.Ticks) Tick.Draw(g, new Rectangle(Ui.Px(10), y, s, s), i.Checked, i.Enabled);
@@ -143,22 +143,29 @@ namespace Sokol.Pc
             return b;
         }
 
-        /// <summary>Gives everything its place, also after something was shown or hidden.</summary>
+        /// <summary>Gives everything its place, also after something was shown or hidden. With big letters on a small screen the parts move closer together.</summary>
         protected void Stack()
         {
-            int edge = Ui.Px(22), y = Top_ + Ui.Px(20);
+            int most = Screen.FromControl(Owner ?? (Control)this).WorkingArea.Height;
+            foreach (double air in new[] { 1, 0.6, 0.25 }) if (Stack(air) <= most) break;
+            Invalidate();
+        }
+
+        int Stack(double air)
+        {
+            int edge = Ui.Px(22), y = Top_ + Ui.Px(20 * air);
             for (int i = 0; i < parts.Count; i++)
             {
                 var c = parts[i];
                 if (c.Tag as string == "away") { c.Visible = false; continue; }
-                if (i > 0) y += gaps[i];
+                if (i > 0) y += (int)(gaps[i] * air);
                 var choice = c as Choice;
                 int w = choice != null ? choice.Best.Width : wide - 2 * edge;
-                c.SetBounds(edge, y, w, c is Words ? c.GetPreferredSize(new Size(w, 0)).Height : c.Height);
+                c.SetBounds(edge, y, w, c is Words ? c.GetPreferredSize(new Size(w, 0)).Height : c is Tick ? Ui.Px(air < 0.5 ? 25 : 31) : c.Height);
                 c.Visible = true;
                 y += c.Height;
             }
-            y += Ui.Px(20);
+            y += Ui.Px(20 * air);
             int x = wide - edge;
             for (int i = buttons.Count - 1; i >= 0; i--)
             {
@@ -167,10 +174,10 @@ namespace Sokol.Pc
                 b.SetBounds(x, y, b.Best.Width, b.Best.Height);
                 x -= Ui.Px(8);
             }
-            y += Ui.Px(40 + 22);
+            y += Ui.Px(40 + 22 * air);
             cross.SetBounds(wide - Ui.Px(42), Ui.Px(5), Ui.Px(36), Ui.Px(34));
             ClientSize = new Size(wide, y);
-            Invalidate();
+            return y;
         }
 
         protected static void Hide(Control c, bool away) { c.Tag = away ? "away" : null; }
@@ -179,6 +186,7 @@ namespace Sokol.Pc
         {
             foreach (var b in buttons) Controls.Add(b);        // after the other parts, so the Tab key comes to them last
             Controls.Add(cross);
+            Owner = over;
             Stack();
             var r = over.WindowState == FormWindowState.Minimized ? Screen.FromControl(over).WorkingArea : over.Bounds;
             var all = Screen.FromControl(over).WorkingArea;
