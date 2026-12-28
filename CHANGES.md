@@ -1,6 +1,6 @@
 # Changes
 
-## 0.2.0 (not released yet)
+## 0.2.0 (pre-release)
 
 - The window has tabs: many searches can be open at the same time. Every tab has its own words, kind of files, order, list, chosen files and place in the list. Several tabs are there again after the next start.
 - The tabs lie in the title bar, so they take no room from the list.
@@ -8,7 +8,7 @@
 - A whole path in the search box, copied from Explorer or a mail, finds that file or folder.
 - Fixed: a `sokol.exe` with the property "read-only" could be installed, but not updated or removed.
 - Fixed: `check "D:\Folder\"` in PowerShell said that the folder does not exist.
-- Fixed: in the smallest window a hint was cut off, and screen readers had no name for the search box.
+- Fixed: in the smallest window a hint was cut off, and some screen readers had no name for the search box.
 
 ## 0.1.0 (pre-release)
 
