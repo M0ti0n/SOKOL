@@ -333,6 +333,7 @@ class Pc(unittest.TestCase):
         first = self.widths()[0]
         u.GetWindowRect(self.part("HEADER"), ctypes.byref(r))
         self.mouse(r.left + first - 1, (r.top + r.bottom) // 2, to=r.left + 5)
+        time.sleep(0.5)
         least = self.widths()[0]
         print("    pulled to nothing:", least)
         self.assertTrue(80 < least < first, least)
