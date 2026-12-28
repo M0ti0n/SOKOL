@@ -157,7 +157,7 @@ The whole harness was run on 0.2.0 on both Windows Servers of GitHub: every case
 |---|---|
 | `h_server.OtherApps.test_bad_connections` | half requests of a broken program made every search take a second; with a few more of them nobody could search |
 | `h_commands.Novice.test_two_setups_at_once` | the second setup stopped with an English message about a file |
-| `h_commands.Novice.test_wrong_answers`, `h_commands.Novice.test_only_enter` | some questions came again without saying what was wrong |
+| `h_commands.Novice.test_wrong_answers` | some questions came again without saying what was wrong |
 | `h_commands.Help.test_wrong_command` | a mistyped command gave only the help |
 | `h_server.Ai.test_an_ai_makes_mistakes`, `h_server.Ai.test_names_are_only_data` | an AI was told the wrong reason, and not that names are only data |
 | `h_window.Novice.test_columns_played_with`, part `ordinary` (`test_pc.py`) | the column with the names could be made so narrow that nothing could be read |

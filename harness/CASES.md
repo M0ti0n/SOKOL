@@ -18,9 +18,11 @@ Every function of SOKOL has cases for the **intended use** and for **beginners a
 |---|---|---|
 | help | `h_commands.Help.test_help` | `h_commands.Help.test_wrong_command`, `h_commands.Help.test_inner_commands` |
 | `check` | `h_commands.Check.test_usual`, `h_commands.Check.test_asks_for_the_folder` | `h_commands.Check.test_same_folder_written_differently`, `h_commands.Check.test_quote_after_a_backslash`, `h_commands.Check.test_mistakes`, `h_commands.Check.test_empty_folder`, `h_commands.Check.test_interrupted` |
-| `setup`, first time | `h_commands.Usual.test_whole_life`, `h_commands.Usual.test_with_sova`, M01 | `h_commands.Novice.test_wrong_answers`, `h_commands.Novice.test_only_enter`, `h_commands.Novice.test_interrupted_at_every_question`, `h_commands.Novice.test_window_closed_in_the_middle`, `h_commands.Novice.test_two_setups_at_once`, `h_commands.Novice.test_started_from_strange_places`, `h_commands.Novice.test_program_is_read_only`, M02 |
-| `setup`, change and update | `h_commands.Usual.test_whole_life` | `h_commands.Novice.test_interrupted_change`, `h_commands.Novice.test_damaged_settings`, `h_commands.Novice.test_port_is_taken` |
+| `setup`, first time | `h_commands.Usual.test_whole_life`, `h_commands.Usual.test_with_sova`, M01 | `h_commands.Novice.test_wrong_answers`, `h_commands.Novice.test_wrong_words_after_a_command`, `h_commands.Novice.test_window_closed_in_the_middle`, `h_commands.Novice.test_two_setups_at_once`, `h_commands.Novice.test_started_from_strange_places`, `h_commands.Novice.test_program_is_read_only`, M02 |
+| `setup`, change and update | `h_commands.Usual.test_whole_life` | `h_commands.Novice.test_damaged_settings`, `h_commands.Novice.test_port_is_taken` |
 | `status` | `h_commands.Usual.test_whole_life`, `h_commands.Usual.test_with_sova` | `h_commands.Help.test_not_installed`, `h_commands.Novice.test_service_played_with`, `h_commands.Novice.test_port_is_taken`, M03 |
+| `allow`, `password` | `h_commands.Usual.test_whole_life`, `h_commands.Novice.test_code_and_password` | `h_commands.Novice.test_wrong_words_after_a_command`, `h_commands.Novice.test_without_rights` |
+| settings on the page, the password | `h_commands.Usual.test_whole_life`, part `ordinary` (`test_search.py`, class Settings; `test_page.py` in the build) | `h_commands.Novice.test_wrong_answers`, `h_commands.Novice.test_code_and_password`, M01 |
 | `uninstall` | `h_commands.Usual.test_whole_life` | `h_commands.Novice.test_uninstall_by_mistake`, `h_commands.Help.test_not_installed` |
 | rights | part `ordinary` (`test_service.py`) | `h_commands.Novice.test_without_rights` |
 | starts again after a crash | part `ordinary` (`test_service.py`) | `h_commands.Novice.test_service_played_with` |

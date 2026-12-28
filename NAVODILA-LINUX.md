@@ -1,13 +1,13 @@
 # SOKOL na strežniku Linux
 
-Na Linuxu teče samo **strežniški del**: pozna imena datotek in odgovarja na iskanja. Okno za iskanje (`sokol-iskanje.exe`) je še vedno za računalnik z Windows 10 ali 11. Kako se uporablja, piše v [NAVODILA.md](NAVODILA.md#okno-na-računalnikih).
+Na Linux namestiš **strežniški del**: pozna imena datotek in ima stran za brskalnik. Iščeš in nastavljaš v brskalniku na kateremkoli računalniku ali tablici. Datoteke z dvojnim klikom odpira samo program za Windows, [opisan tukaj](NAVODILA.md#okno-na-računalnikih).
 
 ## Kaj potrebuješ
 
 - Računalnik s 64-bitnim Linuxom (procesor Intel ali AMD). Preizkušeno na **Ubuntu 24.04 in 26.04**. Drugi Linuxi s sistemom systemd (na primer Debian) najbrž tudi delajo, a niso preizkušeni. Raspberry Pi ne gre.
 - Uporabnika, ki sme uporabiti ukaz `sudo`.
 - Datoteke morajo biti na diskih **tega** računalnika. Mapa, ki je sama priključena z drugega računalnika, ne gre.
-- Da okno datoteko tudi **odpre**, mora biti mapa v omrežju v skupni rabi (Samba). Za samo iskanje to ni potrebno. Kako jo narediš, piše [spodaj](#mapa-v-skupni-rabi-samba).
+- Da program za Windows datoteko tudi **odpre**, mora biti mapa v omrežju v skupni rabi (Samba). Za samo iskanje to ni potrebno. Kako jo narediš, piše [spodaj](#mapa-v-skupni-rabi-samba).
 
 **Imena v izbranih mapah vidi vsak v krajevnem omrežju.** Zato ne izberi map, ki jih ne smejo videti vsi.
 
@@ -25,10 +25,10 @@ Pisati mora `x86_64`.
 
 ### 2. Prenesi program
 
-Na strani [Releases](https://github.com/M0ti0n/SOKOL/releases) odpri najnovejšo različico. Pod *Assets* desno klikni `sokol-linux-x64.tar.gz` in izberi *Kopiraj naslov povezave*. Nato vpiši `wget`, presledek in prilepi naslov. Za različico 0.3.0 je to:
+Na strani [Releases](https://github.com/M0ti0n/SOKOL/releases) odpri najnovejšo različico. Pod *Assets* desno klikni `sokol-linux-x64.tar.gz` in izberi *Kopiraj naslov povezave*. Nato vpiši `wget`, presledek in prilepi naslov. Za različico 0.4.0 je to:
 
 ```bash
-wget https://github.com/M0ti0n/SOKOL/releases/download/v0.3.0/sokol-linux-x64.tar.gz
+wget https://github.com/M0ti0n/SOKOL/releases/download/v0.4.0/sokol-linux-x64.tar.gz
 ```
 
 Na koncu piše `saved` ali `shranjeno`.
@@ -79,37 +79,39 @@ Tudi ta ne izpiše ničesar.
 sudo ./sokol setup
 ```
 
-Vpraša te po vrsti. Če je v oglatih oklepajih predlog, ga sprejmeš z Enter:
+Ne vpraša ničesar. Na koncu se pokaže:
 
-| Vprašanje | Kaj vpišeš |
-|---|---|
-| Vklopim iskanje? | Enter za da |
-| Vrata | Enter za `8098` |
-| Naslov SOVE | Enter, če je ne uporabljaš |
-| Mapa | na primer `/srv/Narocila`. Velike in male črke so pomembne. |
-| Pot do te mape na drugih računalnikih | kako mapo odpreš v Windows, na primer `\\192.168.1.20\Narocila`. Predlog iz Sambe ima ime strežnika; če ga Windows ne najde, namesto imena vpiši številko. Če mapa ni v skupni rabi, pritisni Enter. |
-| Še ena mapa | Enter, če je to vse |
-| Ura nočnega pregleda | Enter za `02:00` |
+```
+Nameščeno. SOKOL se odslej zažene sam ob vsakem zagonu strežnika.
+Zdaj odpri to stran v brskalniku na kateremkoli računalniku v omrežju in izberi mape:
 
-Če storitev mape ne sme brati, pokaže ukaz in vpraša, ali ga izvede. Vpiši `d` in Enter. Pri mapi v `/home/…` je to običajno.
-
-Na koncu piše **Nameščeno**. SOKOL se od zdaj zažene sam ob vsakem zagonu računalnika.
-
-### 7. Poglej stanje
-
-```bash
-sudo sokol status
+  Naslov:  http://192.168.1.20:8098/#nastavitve
+  Koda:    K7PMQ-3XR9T
 ```
 
-Dobro je, če piše **Iskanje dela. Naslov za okno SOKOL:** in številka, na primer `192.168.1.20`. Zapiši si jo.
+### 7. Izberi geslo in mape
 
-### 8. Okno na računalniku z Windows
+To narediš v brskalniku na svojem računalniku:
 
-Z iste strani različice prenesi `sokol-iskanje.exe`, ga zaženi in vpiši naslov, ki si ga zapisal. Vpiši `prirobnica`: datoteka se mora pokazati.
+1. Odpri **naslov**, ki ga je pokazal ukaz.
+2. Vpiši **kodo** in izberi geslo za nastavitve. Za iskanje gesla ni.
+3. Klikni **Dodaj mapo**, poišči mapo s klikanjem in klikni **Izberi to mapo**.
+4. Če je mapa v skupni rabi, preveri še **pot na drugih računalnikih**, na primer `\\192.168.1.20\Narocila`. Sicer pusti prazno.
+5. Klikni **Shrani spremembe**. Ob mapi se pokaže **V redu** in število datotek.
+
+**Če piše, da SOKOL mape ne sme videti**, stran pokaže tudi ukaz. Pri mapah v `/home/…` je to običajno. Klikni *Kopiraj*, ga prilepi v terminal na strežniku in pritisni Enter. Ukaz pove, kaj bo naredil; Enter pomeni da. Nato na strani klikni *Poskusi znova*.
+
+### 8. Poišči
+
+Klikni *Na iskanje* in vpiši `prirobnica`: datoteka se mora pokazati. Iskanje odpreš na vsakem računalniku z naslovom `http://192.168.1.20:8098` (s svojo številko). Kaj vse znaš vpisati, piše v [NAVODILA.md](NAVODILA.md#iskanje).
+
+### 9. Program za Windows, če hočeš datoteke odpirati
+
+Z iste strani različice prenesi `sokol-iskanje.exe`, ga zaženi in vpiši isti naslov.
 
 ## Mapa v skupni rabi (Samba)
 
-To potrebuješ samo, da okno datoteke odpira. Če mapo v Raziskovalcu že odpreš, ta del preskoči.
+To potrebuješ samo, da program za Windows datoteke odpira. Če mapo v Raziskovalcu že odpreš, ta del preskoči.
 
 Namesti Sambo:
 
@@ -137,19 +139,15 @@ Dvakrat vpraša za geslo, med pisanjem se ne vidi nič. Na koncu piše `Added us
 sudo systemctl restart smbd
 ```
 
-Ne izpiše ničesar. Zdaj v Windows v Raziskovalcu vpiši `\\192.168.1.20\Narocila` (s svojo številko) in se prijavi z imenom in geslom od prej. Ko se mapa odpre, na strežniku še enkrat zaženi setup in pri vprašanju o poti vpiši isto pot:
-
-```bash
-sudo sokol setup
-```
+Ne izpiše ničesar. Zdaj v Windows v Raziskovalcu vpiši `\\192.168.1.20\Narocila` (s svojo številko) in se prijavi z imenom in geslom od prej. Ko se mapa odpre, isto pot vpiši v nastavitvah na strani, pri *Pot do te mape na drugih računalnikih*.
 
 ## Kaj preizkusi
 
-- [ ] `status` je brez besede **NAPAKA**
-- [ ] okno najde datoteko, dvojni klik jo odpre
-- [ ] dodaj, preimenuj in izbriši datoteko: okno to pokaže v nekaj sekundah
+- [ ] v nastavitvah ob mapi piše **V redu**
+- [ ] stran v brskalniku najde datoteko; program za Windows jo z dvojnim klikom odpre
+- [ ] dodaj, preimenuj in izbriši datoteko: iskanje to pokaže v nekaj sekundah
 - [ ] **znova zaženi strežnik** (`sudo reboot`) in z računalnika poglej, ali iskanje spet dela
-- [ ] naslednje jutro: `status` pokaže nočni pregled
+- [ ] naslednje jutro: v nastavitvah ob mapi piše čas nočnega pregleda
 
 Ponovnega zagona celega računalnika ni bilo mogoče preizkusiti vnaprej, zato je ta točka pomembna.
 
@@ -161,7 +159,21 @@ Prenesi novo datoteko in jo razpakiraj kot v korakih 2 do 4. Nato:
 sudo ./sokol setup
 ```
 
-Pri vsakem vprašanju pritisni Enter: stare nastavitve ostanejo. Če hočeš samo spremeniti nastavitve, je dovolj `sudo sokol setup`. Mapo s seznama odstraniš tako, da namesto nje vpišeš `-`.
+Ne vpraša ničesar in nastavitve ostanejo. Z različice 0.3.0 pokaže še kodo, s katero na strani izbereš geslo.
+
+Nastavitve spreminjaš na strani v brskalniku, z zobnikom desno zgoraj. Če si pozabil geslo, ta ukaz pokaže novo kodo:
+
+```bash
+sudo sokol password
+```
+
+Stanje pokaže tudi ukaz:
+
+```bash
+sudo sokol status
+```
+
+Dobro je, če piše **Iskanje dela** in ni besede **NAPAKA**.
 
 ## Odstranitev
 
@@ -169,7 +181,7 @@ Pri vsakem vprašanju pritisni Enter: stare nastavitve ostanejo. Če hočeš sam
 sudo sokol uninstall
 ```
 
-Vpraša, ali res, in ali izbriše tudi nastavitve in dnevnik. Vzame nazaj tudi pravice, ki jih je dal. Tvojih datotek se ne dotakne.
+Vpraša, ali res, in ali izbriše tudi nastavitve in dnevnik. Vzame nazaj tudi pravice, ki jih je dal `allow`. Tvojih datotek se ne dotakne.
 
 ## Kaj je drugače kot na Windows
 
@@ -178,7 +190,7 @@ Vpraša, ali res, in ali izbriše tudi nastavitve in dnevnik. Vzame nazaj tudi p
 | Kdo sme iskati | SOKOL odgovarja samo naslovom krajevnega omrežja. Če je vklopljen požarni zid `ufw`, setup vanj doda pravilo in ga ob odstranitvi izbriše. Zidu `firewalld` ne spreminja, pokaže pa ukaza. |
 | Ključ za SOVO | Ni šifriran. Je v datoteki, ki jo smeta brati samo skrbnik (`root`) in SOKOL. |
 | Imena | `Nosilec.dwg` in `nosilec.dwg` sta na Linuxu dve datoteki in SOKOL pokaže obe. |
-| Kje je kaj | program v `/opt/sokol`, nastavitve v `/etc/sokol`, dnevnik v `/var/log/sokol` |
+| Kje je kaj | program v `/opt/sokol`, nastavitve v `/var/lib/sokol` in `/etc/sokol`, dnevnik v `/var/log/sokol` |
 
 ## Kaj pomenijo sporočila
 
@@ -187,10 +199,11 @@ Vpraša, ali res, in ali izbriše tudi nastavitve in dnevnik. Vzame nazaj tudi p
 | Ta ukaz potrebuje skrbniške pravice | Pred ukaz napiši `sudo`. |
 | Ta Linux ne uporablja sistema systemd | Na tem Linuxu SOKOL ne gre. To se zgodi tudi v vsebniku (Docker). |
 | `sokol: command not found` | Program še ni nameščen. Pojdi v mapo s prenosom in napiši `./sokol`. |
-| Natančnejšo pravico omogoči paket »acl« | Zaženi `sudo apt install acl`, nato še enkrat setup. |
+| Natančnejšo pravico omogoči paket »acl« | Zaženi `sudo apt install acl`, nato še enkrat isti ukaz. |
+| Vrata … že uporablja drug program | Za ukaz napiši drugo številko: `sudo ./sokol setup 8198`. |
 | Linux ne dovoli spremljati toliko map | Zaženi `sudo sokol setup`, ki mejo dvigne. Do takrat se spremembe pokažejo v 10 minutah. |
-| map brez pravice branja: 3 | Toliko podmap SOKOL ne sme brati, zato njihovih datotek ni na seznamu. |
-| Okno: SOKOL ne odgovarja | Preveri številko strežnika in ali sta računalnika v istem omrežju. Na strežniku poglej `sudo sokol status`. |
+| map brez pravice branja: 3 | Toliko podmap SOKOL ne sme brati, zato njihovih datotek ni na seznamu. Ukaz, ki to uredi, pokažejo nastavitve na strani. |
+| Stran se ne odpre ali okno pravi: SOKOL ne odgovarja | Preveri številko strežnika in ali sta računalnika v istem omrežju. Na strežniku poglej `sudo sokol status`. |
 | SOKOL NE TEČE | Počakaj pol minute. Če še vedno ne teče, zaženi spodnji ukaz. |
 
 ```bash

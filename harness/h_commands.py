@@ -1,15 +1,17 @@
-"""The commands on the server: check, setup, status, uninstall. Usual use as in NAVODILA.md, and the mistakes of somebody who does it for the first time.
+"""The commands on the server: check, setup, allow, password, status, uninstall. Usual use as in NAVODILA.md, and the mistakes of somebody who does it for the first time.
 
 The parts from Setup on install and remove the service. Only for a computer that is meant for testing."""
 import json, os, random, re, shutil, socket, subprocess, sys, tempfile, threading, time, unittest
 
-from common import CLEAN, EXE, ask, cmd, free_port, note, orders, picture_of_files, powershell, remove, show, understandable, until, write
+from common import CLEAN, EXE, Admin, ask, cmd, free_port, note, orders, picture_of_files, powershell, remove, show, understandable, until, write
 from console import Screen
 from sova import Sova
 
 PROGRAM, DATA = "C:\\Program Files\\Sokol", "C:\\ProgramData\\Sokol"
 INSTALLED = PROGRAM + "\\sokol.exe"
 KEY = "sova_Preizkus-harness-5c1e"
+PASSWORD = "geslo za preizkus"
+CHOSEN, DECIDED = DATA + "\\nastavitve\\settings.json", DATA + "\\install.json"
 SEED = int(os.environ.get("HARNESS_SEED") or random.randrange(10**6))
 
 
@@ -60,7 +62,7 @@ class Help(Base):
         for a in ([], ["help"], ["--help"], ["-h"], ["/?"], ["HELP"]):
             with self.subTest(typed=a):
                 t = self.good(sokol(*a))
-                for c in ("check", "setup", "status", "uninstall"):
+                for c in ("check", "setup", "status", "allow", "password", "uninstall"):
                     self.assertIn(c, t)
 
     def test_wrong_command(self):
@@ -180,11 +182,26 @@ class Setup(Base):
                     break
                 time.sleep(1)
 
-    def install(self, exe=EXE, code=0, **k):
-        r = sokol("setup", lines=["", str(self.port), "", self.d, "", "", "", "d", "d"], exe=exe, **k)
-        understandable(self, r[1])
-        self.assertEqual(r[0], code)
-        return r[1]
+    def install(self, exe=EXE):
+        """as the guide says: the command, the code and a password on the page, a folder, and the command that the page shows when the service may not see it"""
+        t = self.good(sokol("setup", str(self.port), exe=exe))
+        self.page = Admin(self.port).begin(self.code(t), PASSWORD)
+        self.choose()
+        return t
+
+    def code(self, t):
+        m = re.search(r"Koda:\s+(\S+)", t)
+        self.assertTrue(m, "there is no code on the screen")
+        return m[1]
+
+    def choose(self, **more):
+        if self.page("browse", path=self.d)["denied"]:
+            self.good(sokol("allow", self.d, lines=["d", "d"]))
+        return self.page.save([self.d], **more)
+
+    def chosen(self):
+        with open(CHOSEN, encoding="utf-8") as f:
+            return json.load(f)
 
     def works(self, seconds=30):
         until(lambda: self.found("plosca") == 10, seconds, "the search answers")
@@ -211,16 +228,15 @@ class Usual(Setup):
         self.assertIn("Iskanje dela", t)
         self.assertNotIn("NAPAKA", t)
         self.assertIn(os.environ["COMPUTERNAME"], t)
-        # Enter at every question keeps everything
-        with open(DATA + "\\settings.json", encoding="utf-8") as f:
-            was = json.load(f)
-        self.good(sokol("setup", lines=[""] * 9))
-        with open(DATA + "\\settings.json", encoding="utf-8") as f:
-            self.assertEqual(was, json.load(f))
+        # once more: it asks nothing and keeps everything
+        was = self.chosen()
+        t = self.good(sokol("setup"))
+        self.assertNotIn("Koda:", t)
+        self.assertEqual(was, self.chosen())
         self.works()
         # another port: the old one is closed
         old, self.port = self.port, free_port()
-        self.good(sokol("setup", lines=["", str(self.port)] + [""] * 8))
+        self.good(sokol("setup", str(self.port)))
         self.works()
         self.assertEqual(self.found("plosca", old), -1)
         # away, with the copy that is installed
@@ -232,111 +248,78 @@ class Usual(Setup):
         self.assertNotIn("Sokol", cmd("icacls", self.d))
 
     def test_with_sova(self):
-        """With SOVA: the key is not shown anywhere, SOVA gets only drawings, the status speaks about SOVA; later SOVA is taken away with a minus."""
+        """With SOVA: the key is not shown anywhere, SOVA gets only drawings, the status speaks about SOVA; later SOVA is taken away on the page."""
         sova = Sova(KEY)
         self.addCleanup(lambda: sova.http and sova.off())
-        t = self.good(sokol("setup", lines=["", str(self.port), sova.url, KEY, self.d, "", "", "", "", "", "d", "d"]))
-        self.assertNotIn(KEY, t)
+        self.install()
+        self.page("sova", url=sova.url, key=KEY)
+        self.assertNotIn(KEY, json.dumps(self.page.save(url=sova.url, key=KEY)))
         until(lambda: len(sova.files("narocila") or ()) == 60, 40, "the drawings are in SOVA")
         self.assertIn("zadnji stik s SOVO", self.good(sokol("status")))
         for d, _, l in os.walk(DATA):
             for n in l:
                 with open(os.path.join(d, n), encoding="utf-8", errors="replace") as f:
                     self.assertNotIn(KEY, f.read(), n)
-        self.good(sokol("setup", lines=["", "", "-"] + [""] * 7))
+        self.page.save(url="")
+        time.sleep(3)
         self.assertNotIn("stik s SOVO", self.good(sokol("status")))
         self.works()
 
 
 class Novice(Setup):
     def test_wrong_answers(self):
-        """At every question first everything that people get wrong. Each answer is refused with a hint, and the same question comes again."""
-        s = Keys(f'"{EXE}" setup')
-
-        def question(words, wrong, right):
-            for a in wrong:
-                s.wait(words)
-                s.type(a)
-            s.wait(words)
-            s.type(right)
-
-        question("Vklopim iskanje?", ["mogoče", "1", "da ne"], "D")
-        question("Vrata", ["80", "0", "-1", "99999", "osem", "8098,", "80 98"], str(self.port))
-        question("Naslov SOVE", ["192.168.1.10", "sova", "www.sova.si", "ftp://sova", "http://sova/stran", "http://", "http://ana:geslo@sova", "http://so va"], "http://127.0.0.1:9")
-        question("Ključ iz SOVE", ["geslo", "sova_", "sova_z presledkom", "SOVA_abc", "Bearer sova_abc"], KEY)
-        question("Mapa", ["", "Narocila", "D", "Z:\\Ni", self.d + "x", "\\\\streznik\\mapa", "https://drive/mapa", os.path.join(self.d, "2026", "N26-0001 Peskalni stroj", "Cene.xlsx")], f'"{self.d}"')
-        question("Kratko ime", ["Naročila", "z presledkom", "VELIKE", "-", "a" * 41], "narocila")
-        question("drugih računalnikih", ["Narocila", "C", "streznik\\Narocila", "/mnt/narocila", "http://streznik/Narocila"], "\\\\streznik\\Narocila")
-        question("Še ena mapa", [self.d, self.d + "\\2026", self.top], "")
-        question("samo iz map s tem imenom", [], "")
-        question("Ura nočnega pregleda", ["2", "24:00", "02.00", "ob dveh", "12:60"], "3:30")
-        s.wait("Vseeno namestim?")
-        s.type("d")
-        s.wait("Ga izvedem?")
-        s.type("d")
-        s.wait("Nameščeno", 200)
-        self.assertEqual(s.end(), 0)
-        t = s.plain()
-        show(t)
-        understandable(self, t)
-        self.assertNotIn(KEY, t)
-        for hint in ("Vpiši d ali n", "vsaj eno mapo", "je omrežna pot", "je datoteka"):
-            with self.subTest(hint=hint):
-                self.assertIn(hint, t)
-        self.assertNotIn("Successfully processed", t)
-        self.works()
-        with open(DATA + "\\settings.json", encoding="utf-8") as f:
-            j = json.load(f)
-        self.assertEqual((len(j["folders"]), j["night"], j["folders"][0]["path"]), (1, "03:30", self.d))
-        note("Read the whole dialog above as a beginner: does every refusal say what is wrong and what to write instead?")
-
-    def test_only_enter(self):
-        """Presses only Enter. It cannot go on without a folder, says so, and installs nothing."""
-        s = Keys(f'"{EXE}" setup')
-        s.wait("Vklopim iskanje?")
-        for _ in range(12):
-            s.raw(b"\r")
-            time.sleep(0.15)
-        t = s.plain()
-        show(t)
-        self.assertTrue(t.rstrip().endswith("Mapa:"), t[-300:])
-        self.assertIn("vsaj eno mapo", t)
-        s.raw(b"\x03")
-        s.end(20)
-        self.nothing()
-
-    def test_interrupted_at_every_question(self):
-        """Ctrl+C at each question of a first installation: nothing is left behind."""
-        answers = [("Vklopim iskanje?", ""), ("Vrata", str(self.port)), ("Naslov SOVE", ""), ("Mapa", self.d), ("drugih računalnikih", ""), ("Še ena mapa", ""), ("Ura nočnega", "")]
-        for stop in range(len(answers)):
-            with self.subTest(at=answers[stop][0]):
-                s = Keys(f'"{EXE}" setup')
-                for q, a in answers[:stop]:
-                    s.wait(q)
-                    s.type(a)
-                s.wait(answers[stop][0])
-                s.raw(b"\x03")
-                s.end(20)
-                understandable(self, s.plain())
-                self.nothing()
-
-    def test_interrupted_change(self):
-        """SOKOL works. Somebody starts setup again, gets lost and closes it: the old settings hold and the search goes on."""
+        """At every field of the settings everything that people get wrong. Each answer is refused with a hint in Slovenian, and nothing is changed by it."""
         self.install()
+        was = self.chosen()
+        fine = {"url": "http://127.0.0.1:9", "key": KEY, "night": "3:30", "inside": ["RISBE"], "folders": [{"path": self.d, "name": "narocila", "share": "\\\\streznik\\Narocila"}]}
+        folder = lambda **k: {"folders": [{**fine["folders"][0], **k}]}
+        for what, wrong in (("url", [{"url": x} for x in ("192.168.1.10", "sova", "www.sova.si", "ftp://sova", "http://sova/stran", "http://", "http://ana:geslo@sova", "http://so va")]),
+                            ("key", [{"key": x} for x in ("", "geslo", "sova_", "sova_z presledkom", "SOVA_abc", "Bearer sova_abc")]),
+                            ("path", [folder(path=x) for x in ("", "Narocila", "D", "Z:\\Ni", self.d + "x", "\\\\streznik\\mapa", "https://drive/mapa", os.path.join(self.d, "2026", "N26-0001 Peskalni stroj", "Cene.xlsx"))]),
+                            ("name", [folder(name=x) for x in ("Naročila", "z presledkom", "VELIKE", "-", "a" * 41)]),
+                            ("share", [folder(share=x) for x in ("Narocila", "C", "streznik\\Narocila", "/mnt/narocila", "http://streznik/Narocila")]),
+                            ("two folders", [{"folders": [{"path": self.d}, {"path": x}]} for x in (self.d, self.d + "\\2026", self.top)]),
+                            ("night", [{"night": x} for x in ("2", "24:00", "02.00", "ob dveh", "12:60", "")])):
+            for x in wrong:
+                with self.subTest(field=what, typed=x):
+                    code, a = self.page.raw("save", **{**fine, **x})
+                    show(f"{what}: {json.dumps(x, ensure_ascii=False)} -> {a and a.get('error')}")
+                    self.assertEqual(code, 422)
+                    understandable(self, a["error"])
+        self.assertEqual(was, self.chosen())
+        self.page("save", **fine)
+        self.assertEqual((len(self.chosen()["folders"]), self.chosen()["night"]), (1, "03:30"))
         self.works()
-        with open(DATA + "\\settings.json", "rb") as f:
-            was = f.read()
-        pid = service()[1]
-        s = Keys(f'"{EXE}" setup')
-        s.wait("Vklopim iskanje?")
-        s.type("n")
-        s.wait("Naslov SOVE")
-        s.raw(b"\x03")
-        s.end(20)
-        with open(DATA + "\\settings.json", "rb") as f:
-            self.assertEqual(was, f.read())
-        self.assertEqual(service(), (4, pid))
+        note("Read the refusals above as a beginner: does every one say what is wrong and what to write instead?")
+
+    def test_wrong_words_after_a_command(self):
+        """setup with something that is no port, allow with a folder that is not there or is a file."""
+        for a in ("80", "0", "-1", "99999", "osem", "80 98"):
+            with self.subTest(port=a):
+                self.assertIn("1024", self.good(sokol("setup", a), 1))
+        self.nothing()
+        self.assertIn("ni nameščen", self.good(sokol("allow", self.d), 1))
+        self.assertIn("ni nameščen", self.good(sokol("password"), 1))
+        self.install()
+        for a in ("Narocila", self.d + "x", "\\\\streznik\\mapa", os.path.join(self.d, "2026", "N26-0001 Peskalni stroj", "Cene.xlsx")):
+            with self.subTest(folder=a):
+                self.good(sokol("allow", a), 1)
         self.works()
+
+    def test_code_and_password(self):
+        """The code is typed with small letters and without the line; used twice; a short password; forgotten; guessed."""
+        t = self.good(sokol("setup", str(self.port)))
+        page, code = Admin(self.port), self.code(t)
+        for c, p in (("", PASSWORD), ("AAAAA-AAAAA", PASSWORD), (code, "abc"), (code, "")):
+            self.assertEqual(page.raw("begin", code=c, password=p)[0], 422, (c, p))
+        page.begin(code.lower().replace("-", ""), PASSWORD)
+        self.assertEqual(page.raw("begin", code=code, password=PASSWORD)[0], 422)
+        new = self.code(self.good(sokol("password")))
+        Admin(self.port).begin(new, "novo geslo")
+        self.assertEqual(page.raw("get")[0], 401, "whoever was signed in before has to sign in again")
+        said = [page.raw("enter", password=f"ugibam {i}")[1]["error"] for i in range(7)]
+        show("\n".join(said))
+        self.assertIn("Počakaj", said[-1])
 
     def test_window_closed_in_the_middle(self):
         """The window is closed while setup copies and installs, at a random moment. Running setup once more always repairs it."""
@@ -344,16 +327,13 @@ class Novice(Setup):
         print(f"    HARNESS_SEED={SEED}")
         for i in range(5):
             with self.subTest(round=i):
-                p = subprocess.Popen([EXE, "setup"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                p = subprocess.Popen([EXE, "setup", str(self.port)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 threading.Thread(target=lambda: p.stdout.read(), daemon=True).start()
-                p.stdin.write("".join(x + "\n" for x in ["", str(self.port), "", self.d, "", "", "", "d", "d"]).encode())
-                p.stdin.flush()
                 wait = r.random() * 4
                 time.sleep(wait)
                 p.kill()
                 p.wait()
-                t = sokol("setup", lines=["", str(self.port), "", self.d, "", "", "", "d", "d"] if not os.path.exists(DATA + "\\settings.json") else [""] * 7 + ["d", "d"])       # seven questions about the settings, then the one about the right to read
-                self.good(t)
+                self.install()
                 self.works(40)
                 self.clean()
 
@@ -361,7 +341,7 @@ class Novice(Setup):
         """Two people install at the same time. No crash, and afterwards one of them, or setup once more, leaves a SOKOL that works."""
         l, out = [], []
         for _ in range(2):
-            x = threading.Thread(target=lambda: out.append(sokol("setup", lines=["", str(self.port), "", self.d, "", "", "", "d", "d"])))
+            x = threading.Thread(target=lambda: out.append(sokol("setup", str(self.port))))
             x.start()
             l.append(x)
         [x.join() for x in l]
@@ -369,8 +349,8 @@ class Novice(Setup):
             understandable(self, r[1])
         self.assertEqual(sorted(r[0] for r in out), [0, 1])
         self.assertTrue(any("že teče v drugem oknu" in r[1] for r in out), "the other one says why it stops")
-        if self.found("plosca") != 10:
-            self.good(sokol("setup", lines=[""] * 7 + ["d", "d"]))
+        self.page = Admin(self.port).begin(self.code(max((r[1] for r in out), key=len)), PASSWORD)
+        self.choose()
         self.works()
 
     def test_started_from_strange_places(self):
@@ -404,22 +384,21 @@ class Novice(Setup):
             self.nothing()
 
     def install_again(self, exe):
-        self.good(sokol("setup", lines=[""] * 9, exe=exe))
+        self.good(sokol("setup", exe=exe))
         self.works()
 
     def test_port_is_taken(self):
-        """Another program already uses the port. The status says so and says what to do; with another number it works."""
+        """Another program already uses the port. Setup says so before it changes anything; later the status says so."""
         with socket.socket() as x:
             x.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", 0) or socket.SO_REUSEADDR, 1)
             x.bind(("0.0.0.0", self.port))
             x.listen()
-            t = self.install()
-            until(lambda: "NAPAKA" in sokol("status")[1], 30, "the status tells about the port", 3)
-            t = sokol("status")[1]
-            self.assertRegex(t, r"NAPAKA: .*" + str(self.port))
+            t = self.good(sokol("setup", str(self.port)), 1)
+            self.assertIn(str(self.port), t)
             self.assertIn("setup", t)
-            self.port = free_port()
-            self.good(sokol("setup", lines=["", str(self.port)] + [""] * 8))
+            self.nothing()
+            taken, self.port = self.port, free_port()
+            self.install()
             self.works()
 
     def test_uninstall_by_mistake(self):
@@ -437,22 +416,31 @@ class Novice(Setup):
         self.works()
 
     def test_damaged_settings(self):
-        """Somebody has "repaired" the settings file by hand. Status and setup do not crash, and setup repairs it."""
+        """Somebody has "repaired" a file by hand. Status and setup do not crash; the service takes the settings before, and setup repairs the rest."""
         self.install()
-        for name, b in (("empty", b""), ("half", b'{"url": "'), ("text", "nekaj čisto drugega".encode()), ("without folders", b'{"url":"","key":"","port":8098,"inside":[],"night":"02:00","folders":[]}'), ("wrong types", b'{"url":1,"key":2,"port":"x","inside":3,"night":4,"folders":5}')):
-            with self.subTest(file=name):
-                with open(DATA + "\\settings.json", "wb") as f:
-                    f.write(b)
-                cmd("sc.exe", "stop", "Sokol", ok=False)
-                time.sleep(3)
-                cmd("sc.exe", "start", "Sokol", ok=False)
-                time.sleep(3)
-                r = sokol("status")
-                understandable(self, r[1])
-                self.assertNotEqual(r[0], 0, "says that all is well")
-                r = sokol("setup", lines=["", str(self.port), "", self.d, "", "", "", "d", "d"])
-                self.good(r)
-                self.works(40)
+        self.choose()                                                 # twice, so that there are "the settings before"
+        broken = (("empty", b""), ("half", b'{"url": "'), ("text", "nekaj čisto drugega".encode()), ("wrong types", b'{"url":1,"key":2,"port":"x","inside":3,"night":4,"folders":5,"code":6,"grants":7}'))
+        for file in (CHOSEN, DECIDED):
+            with open(file, "rb") as f:
+                was = f.read()
+            for name, b in broken:
+                with self.subTest(file=os.path.basename(file), how=name):
+                    cmd("sc.exe", "stop", "Sokol", ok=False)
+                    time.sleep(3)
+                    with open(file, "wb") as f:
+                        f.write(b)
+                    cmd("sc.exe", "start", "Sokol", ok=False)
+                    time.sleep(4)
+                    r = sokol("status")
+                    understandable(self, r[1])
+                    if file == CHOSEN:
+                        self.works()
+                    else:
+                        self.assertNotEqual(r[0], 0, "says that all is well")
+                        self.good(sokol("setup", str(self.port)))
+                        self.works(40)
+                    with open(file, "wb") as f:
+                        f.write(was)
 
     def test_service_played_with(self):
         """Somebody stops or disables the service in Windows' own window, or ends the process. The status tells how to go on."""
@@ -467,7 +455,7 @@ class Novice(Setup):
         cmd("sc.exe", "stop", "Sokol")
         until(lambda: service()[0] == 1, 20)
         self.good(sokol("status"), 1)
-        self.good(sokol("setup", lines=[""] * 9))
+        self.good(sokol("setup"))
         self.assertRegex(cmd("sc.exe", "qc", "Sokol"), r"START_TYPE\s+: 2")
         self.works()
 
@@ -477,7 +465,7 @@ class Novice(Setup):
         os.mkdir(out)
         shutil.copy(EXE, os.path.join(out, "sokol.exe"))
         cmd("icacls", self.top, "/grant", "*S-1-5-19:(OI)(CI)M")
-        for c in ("setup", "status", "uninstall"):
+        for c in ("setup", "status", "uninstall", "allow", "password"):
             with self.subTest(command=c):
                 f = os.path.join(out, c + ".txt")
                 bat = os.path.join(out, c + ".cmd")

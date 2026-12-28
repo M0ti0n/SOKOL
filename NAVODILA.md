@@ -2,12 +2,12 @@
 
 ## Kaj dela
 
-SOKOL pozna **imena** vseh map in datotek v izbranih mapah na strežniku in jih najde takoj, ko tipkaš. Ima dva dela:
+SOKOL pozna **imena** vseh map in datotek v izbranih mapah na strežniku in jih najde takoj, ko tipkaš. Iščeš lahko v **brskalniku** (`http://streznik:8098`) na kateremkoli računalniku ali tablici, ali pa s programom za Windows, ki datoteke tudi odpira.
 
 | Program | Kje | Kaj dela |
 |---|---|---|
-| `sokol.exe` | na strežniku Windows, na katerem so datoteke | teče v ozadju, pozna vse datoteke in odgovarja na iskanja. Imena risb sproti sporoča tudi SOVI, če jo imaš. |
-| `sokol-iskanje.exe` | na računalniku vsakega, ki išče | okno za iskanje, podobno programu Everything |
+| `sokol.exe` | na strežniku Windows, na katerem so datoteke | teče v ozadju, pozna vse datoteke, ima stran za brskalnik in odgovarja na iskanja. Imena risb sproti sporoča tudi SOVI, če jo imaš. |
+| `sokol-iskanje.exe` | na računalniku vsakega, ki išče | okno za iskanje, podobno programu Everything. Od strani v brskalniku se razlikuje po tem, da datoteko z dvojnim klikom **odpre**. |
 
 - Novo, preimenovano ali izbrisano datoteko pozna v nekaj sekundah.
 - Na strežniku datotek nikoli ne odpre, ne kopira in ne spremeni. Datoteko odpre šele okno na tvojem računalniku, s tvojimi pravicami.
@@ -25,7 +25,7 @@ Imaš strežnik z Linuxom? Namestitev nanj je v [NAVODILA-LINUX.md](NAVODILA-LIN
 - Potrebuješ 64-bitni **Windows Server 2016 ali novejši** (2016, 2019, 2022, 2025; tudi brez namizja). Različico pokaže ukaz `winver` v meniju Start.
 - `sokol.exe` mora teči **na strežniku, na katerem so datoteke**, ne na strežniku SOVE.
 - Izberi mape. **Imena v njih bo videl vsak v omrežju podjetja**, zato ne izberi map, ki jih ne smejo videti vsi (na primer plače ali kadri).
-- SOVE ne potrebuješ takoj. Ko bo imela svoj del za SOKOLA, dodaš njen naslov in ključ, ki se začne s `sova_`.
+- SOVE ne potrebuješ takoj. Ko bo imela svoj del za SOKOLA, v nastavitvah dodaš njen naslov in ključ, ki se začne s `sova_`.
 
 Vse ukaze na strežniku vpisuješ v **PowerShell kot skrbnik**: v meniju Start vpiši `PowerShell`, desno klikni *Windows PowerShell* in izberi *Zaženi kot skrbnik* (*Run as administrator*).
 
@@ -113,31 +113,33 @@ Preveri, ali so številke smiselne.
 .\sokol.exe setup
 ```
 
-Vpraša te po vrsti (če je v oglatih oklepajih predlog, ga sprejmeš z Enter):
+Ne vpraša ničesar. Namesti se, se zažene in v požarnem zidu strežnika odpre ena vrata, in to samo za naslove krajevnega omrežja. Na koncu se pokaže:
 
-| Vprašanje | Kaj vpišeš |
-|---|---|
-| Vklopim iskanje? | Enter za da |
-| Vrata | Enter za `8098` |
-| Naslov SOVE | Enter, če SOVE še ne uporabljaš, sicer na primer `http://192.168.1.10:8095` |
-| Ključ iz SOVE | samo s SOVO: ključ `sova_…`. Med pisanjem se ne vidi nič, tudi zvezdic ni. Prilepiš ga z desnim klikom. |
-| Mapa | pot na tem strežniku, na primer `D:\Narocila` |
-| Kratko ime te mape za SOVO | samo s SOVO, na primer `narocila`. Isto ime potrebuje skrbnik v SOVI. |
-| Pot do te mape na drugih računalnikih | kako to mapo odpreš na svojem računalniku, na primer `\\streznik\Narocila` ali `N:\`. Če je predlog pravi, pritisni Enter. |
-| Še ena mapa | Enter, če je to vse |
-| SOVA dobi slike in PDF samo iz map s tem imenom | samo s SOVO: Enter za `RISBE` |
-| Ura nočnega pregleda | Enter za `02:00` |
+```
+Nameščeno. SOKOL se odslej zažene sam ob vsakem zagonu strežnika.
+Zdaj odpri to stran v brskalniku na kateremkoli računalniku v omrežju in izberi mape:
 
-**Pot na drugih računalnikih je pomembna:** po njej okno odpira datoteke. Črka pogona (`N:\`) je prava samo, če jo imajo vsi enako.
+  Naslov:  http://STREZNIK:8098/#nastavitve
+  Koda:    K7PMQ-3XR9T
+```
 
-Potem se SOKOL namesti in zažene. V požarnem zidu strežnika odpre ena vrata, in to samo za naslove krajevnega omrežja.
+### 5. Izberi geslo in mape
 
-**Če storitev mape ne sme brati**, pokaže ukaz in vpraša, ali ga izvede. Vpiši `d` in Enter. Ukaz storitvi dovoli samo gledati imena map in datotek, vsebine ne more brati. Pri zelo veliki mapi lahko
-traja več minut; okna ne zapiraj.
+To narediš v brskalniku, na strežniku ali na svojem računalniku:
 
-Na koncu piše **Nameščeno** in pod tem je stanje.
+1. Odpri **naslov**, ki ga je pokazal ukaz.
+2. Vpiši **kodo** in izberi geslo za nastavitve. Za iskanje gesla ni.
+3. Klikni **Dodaj mapo**, poišči mapo s klikanjem in klikni **Izberi to mapo**.
+4. Preveri **pot do te mape na drugih računalnikih**, na primer `\\streznik\Narocila`. Po njej okno odpira datoteke. Če je mapa v skupni rabi, je pot že vpisana. Črka pogona (`N:\`) je prava samo, če jo imajo vsi enako.
+5. Klikni **Shrani spremembe**. Ob mapi se čez nekaj časa pokaže **V redu** in število datotek.
 
-### 5. Poglej stanje
+**Če piše, da SOKOL mape ne sme videti**, stran pokaže tudi ukaz. Klikni *Kopiraj*, ga prilepi v PowerShell na strežniku in pritisni Enter; ukaz pove, kaj bo naredil, in Enter pomeni da. Storitev sme potem samo gledati imena map in datotek, vsebine ne more brati. Pri zelo veliki mapi lahko traja več minut; okna ne zapiraj.
+
+Na isti strani vpišeš naslov in ključ SOVE (z gumbom **Preizkusi povezavo**) in uro nočnega pregleda. Nastavitve pozneje odpreš z zobnikom desno zgoraj.
+
+### 6. Poglej stanje
+
+Stanje vsake mape piše v nastavitvah na strani. Na strežniku ga pokaže tudi ukaz:
 
 ```powershell
 & "C:\Program Files\Sokol\sokol.exe" status
@@ -146,8 +148,8 @@ Na koncu piše **Nameščeno** in pod tem je stanje.
 Pokaže se na primer:
 
 ```
-SOKOL 0.3.0 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
-Iskanje dela. Naslov za okno SOKOL: STREZNIK
+SOKOL 0.4.0 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
+Iskanje dela. Naslov: http://STREZNIK:8098   (v oknu SOKOL samo STREZNIK)
 
 D:\Narocila  (kratko ime: narocila)
   datotek:                  96.530
@@ -160,7 +162,18 @@ D:\Narocila  (kratko ime: narocila)
 
 Dobro je, če piše **Iskanje dela** in ni vrstice z besedo **NAPAKA**. S SOVO je tu še zadnji stik z njo; star mora biti manj kot dve minuti.
 
-Zapiši si **naslov za okno SOKOL**.
+## Iskanje v brskalniku
+
+Odpri `http://STREZNIK:8098` (z imenom ali številko svojega strežnika) in tipkaj. Stran si lahko shraniš med priljubljene. Besede, zavihki, stolpci in skrite datoteke delajo enako kot v oknu, opisanem spodaj. Razlike:
+
+| Kaj | V brskalniku |
+|---|---|
+| dvojni klik ali Enter | **kopira pot**. V Raziskovalcu jo prilepi v naslovno vrstico in pritisni Enter. Stran sama datoteke ne sme odpreti; to zna okno. |
+| desni klik (na tablici dotik) | kopiraj pot, pot do mape ali ime; ne pokaži več te vrste datotek |
+| nov zavihek iskanja | gumb **+** na strani (Ctrl+T odpre zavihek brskalnika) |
+| skrite datoteke, stolpci, nastavitve strežnika | klikni sokola levo zgoraj |
+
+Vsak brskalnik si zapomni svoje zavihke, stolpce in skrite datoteke.
 
 ## Okno na računalnikih
 
@@ -168,7 +181,7 @@ Potrebuješ Windows 10 ali 11. Nameščati ni treba ničesar: `sokol-iskanje.exe
 
 1. Datoteko `sokol-iskanje.exe` kopiraj na računalnik, na primer na namizje.
 2. Zaženi jo z dvojnim klikom. Če se pokaže *Windows je zaščitil vaš računalnik*, program ni podpisan. Ko si prstni odtis preveril kot v koraku 2, klikni *Več informacij* in *Vseeno zaženi*. To je samo prvič.
-3. Vpiši naslov strežnika, ki si ga zapisal, in klikni *V redu*. Okno si ga zapomni.
+3. Vpiši naslov strežnika (lahko ga kopiraš iz brskalnika) in klikni *V redu*. Okno si ga zapomni.
 
 ### Iskanje
 
@@ -249,7 +262,8 @@ Datoteka se odpre s **tvojimi** pravicami. Če je v Raziskovalcu ne smeš odpret
 ## Kontrolni seznam za pravi strežnik
 
 - [ ] najprej `check`: število datotek je smiselno in strežnik medtem ni počasen
-- [ ] `setup`, nato `status`: brez napak
+- [ ] `setup`, nato v brskalniku izberi geslo in mape: ob vsaki piše **V redu**
+- [ ] v brskalniku na drugem računalniku poišči znano risbo
 - [ ] na svojem računalniku zaženi `sokol-iskanje.exe` in poišči znano risbo
 - [ ] dvojni klik jo odpre v AutoCAD-u ali GstarCAD-u
 - [ ] shrani novo risbo na strežnik: v oknu se pokaže v nekaj sekundah
@@ -268,8 +282,21 @@ Prenesi novo datoteko in jo preveri kot v korakih 1 in 2. Če mapa `sokol` od pr
 .\sokol.exe setup
 ```
 
-Pri vsakem vprašanju pritisni Enter: stare nastavitve in ključ ostanejo. SOKOL ustavi storitev, zamenja program in jo spet zažene. Enako spremeniš nastavitve: pri tistem vprašanju vpišeš novo vrednost.
-Mapo s seznama odstraniš tako, da namesto nje vpišeš `-`. Enako odstraniš naslov SOVE.
+Ne vpraša ničesar. Mape, ključ, geslo in druge nastavitve ostanejo. Na koncu piše **Posodobljeno**.
+
+**Z različice 0.3.0:** vse, kar si takrat vpisal, ostane. Novo je samo geslo za nastavitve, zato ukaz pokaže še naslov in kodo. Odpri naslov in izberi geslo.
+
+## Spreminjanje nastavitev
+
+Vse je na strani v brskalniku, z zobnikom desno zgoraj: mape, SOVA, nočni pregled in geslo. Velja takoj, storitve ni treba ustavljati.
+
+Kdor je pozabil geslo, na strežniku zažene ta ukaz. Pokaže novo kodo, s katero na strani izbere novo geslo:
+
+```powershell
+& "C:\Program Files\Sokol\sokol.exe" password
+```
+
+Če odstraniš mapo, za katero je `allow` dal pravico, jo naslednji `setup` vzame nazaj.
 
 Na računalnikih zapri okno in staro datoteko `sokol-iskanje.exe` zamenjaj z novo.
 
@@ -297,17 +324,19 @@ Na strežniku:
 
 | Sporočilo | Kaj narediš |
 |---|---|
-| Vrata … že uporablja drug program | Zaženi `setup` in vpiši drugo številko, na primer `8198`. V oknih potem vpiši naslov z njo: `STREZNIK:8198`. |
+| Vrata … že uporablja drug program | Za ukaz napiši drugo številko: `.\sokol.exe setup 8198`. Naslov strani je potem `http://STREZNIK:8198`. |
+| Koda ni prava ali pa je že uporabljena | Koda velja za eno prijavo. Novo pokaže ukaz `password` (zgoraj). |
+| Preveč napačnih poskusov | Po petih napačnih geslih je treba počakati eno minuto. |
 | Ta ukaz potrebuje skrbniške pravice | PowerShell zaženi kot skrbnik. |
 | SOVA ne odgovarja na … | Preveri, ali strežnik SOVE deluje in ali je naslov pravi. SOKOL poskuša sam naprej in pošlje vse, kar se je medtem spremenilo. |
-| SOVA ne sprejme ključa | Ključ je napačen ali preklican. V SOVI naredi novega in zaženi `setup`. |
+| SOVA ne sprejme ključa | Ključ je napačen ali preklican. V SOVI naredi novega in ga vpiši v nastavitvah. |
 | SOVA na … še ne pozna SOKOLA | SOVA še nima svojega dela. Posodobi SOVO; SOKOLU ni treba storiti ničesar. |
-| Na … odgovarja nekaj, kar ni SOVA | Naslov ali vrata (številka za dvopičjem) niso prava. Zaženi `setup`. |
+| Na … odgovarja nekaj, kar ni SOVA | Naslov ali vrata (številka za dvopičjem) niso prava. Popravi naslov SOVE v nastavitvah. |
 | Potrdilo (certifikat) SOVE ni zaupanja vredno | Velja za `https`. Strežnik Windows mora zaupati potrdilu SOVE. SOKOL ga namenoma ne preskoči. |
 | Mape … ni | Preveri, ali je disk priključen in ali se mapa še tako imenuje. Stari seznam v SOVI ostane. |
 | Mapa … je prazna. To ne šteje kot izbrisane risbe | Najbrž je priključen napačen disk. Stari seznam v SOVI ostane, dokler v mapi spet kaj ni. |
-| SOKOL ne sme brati mape … | Zaženi `setup`, ki ponudi pravico. |
-| map brez pravice branja: 3 | Toliko podmap storitev ne sme brati, zato njihovih datotek ni na seznamu. Če jih potrebuješ, daj storitvi `NT SERVICE\Sokol` pravico za branje teh map. |
+| SOKOL ne sme brati mape … | Nastavitve na strani pokažejo ukaz, ki to uredi. |
+| map brez pravice branja: 3 | Toliko podmap storitev ne sme brati, zato njihovih datotek ni na seznamu. Če jih potrebuješ, zaženi ukaz, ki ga pokažejo nastavitve na strani. |
 | SOVA je zavrnila sporočilo | Napaka v programu. Pošlji dnevnik tistemu, ki SOKOLA vzdržuje. |
 | Windows računu storitve ne dovoli prijave | Pravilnik v domeni prepoveduje prijavo storitev. Povej skrbniku domene; sporočilo pove, katero nastavitev potrebuje. |
 | SOKOL NE TEČE | Počakaj eno minuto. Če še vedno ne teče, ga zaženi s spodnjim ukazom. |
@@ -325,8 +354,8 @@ V oknu na računalniku:
 | SOKOL ne odgovarja | Preveri omrežje in naslov v nastavitvah (gumb *Nastavitve…* v oknu). Na strežniku poglej `status`. Okno poskuša naprej samo. |
 | Vse najdeno je skrito | Datoteke so, a jih ne kažeš. Spodaj klikni *Pokaži*. |
 | Na tem naslovu odgovarja nekaj, kar ni SOKOL | Naslov ali številka za dvopičjem nista prava. |
-| Tega ne morem odpreti | Poskusi isto mapo odpreti v Raziskovalcu. Če ne gre niti tam, nimaš pravice ali povezave. Če gre, je pot do mape v SOKOLU napačna: na strežniku zaženi `setup`. |
-| Strežnik ne ve, kako se ta mapa odpre | Na strežniku zaženi `setup` in vpiši pot do mape na drugih računalnikih. |
+| Tega ne morem odpreti | Poskusi isto mapo odpreti v Raziskovalcu. Če ne gre niti tam, nimaš pravice ali povezave. Če gre, je pot do mape v SOKOLU napačna: popravi jo v nastavitvah strežnika. |
+| Strežnik ne ve, kako se ta mapa odpre | V nastavitvah strežnika vpiši pot do mape na drugih računalnikih. |
 | To je program, ne dokument | Datoteka se ob odpiranju zažene. Potrdi samo, če jo poznaš. |
 | Strežnik pravi, da je mapa zdaj tukaj | Skrbnik je spremenil pot. Če tega ni storil, klikni *Ne* in mu povej. |
 

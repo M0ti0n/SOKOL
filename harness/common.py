@@ -3,7 +3,7 @@ import hashlib, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "tests"))
-from helper import EXE, Sokol, ask, expected, free_port, raw, remove, same, until, write      # noqa: F401  (for the others)
+from helper import EXE, Admin, Sokol, ask, expected, free_port, raw, remove, same, until, write      # noqa: F401  (for the others)
 
 WINDOWS = os.name == "nt"
 OUT = os.environ.get("HARNESS_OUT") or os.path.join(HERE, "out")

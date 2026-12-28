@@ -19,7 +19,7 @@ static class Ask
     {
         Console.Write(old.Length > 0 ? $"{what} [{old}]: " : $"{what}: ");
         string? s = Console.ReadLine() ?? throw new SayException("Ni odgovora, zato končujem. Nič več ni bilo spremenjeno.");
-        s = s.Trim().Trim('"').Trim();
+        s = s.Trim().Trim('"', '\uFEFF').Trim();              // the second one: PowerShell puts it before what is piped
         return s.Length > 0 ? s : old;
     }
 
@@ -489,6 +489,7 @@ static partial class Setup
             Console.WriteLine(bad.Length > 0 ? $"NAPAKA: {bad}" : $"Iskanje dela. Naslov: http://{Address()}:{port}   (v oknu SOKOL samo {Address()}{(port == 8098 ? "" : $":{port}")})");
             good &= bad.Length == 0;
         }
+        else { Console.WriteLine($"NAPAKA: datoteka {Places.Installed} je poškodovana. Popravi jo ta ukaz: sokol setup"); good = false; }
         if (j.GetProperty("folders").GetArrayLength() == 0) Console.WriteLine("Mapa še ni izbrana. Izbereš jo na strani, z gumbom Nastavitve.");
         foreach (var f in j.GetProperty("folders").EnumerateArray())
         {

@@ -9,5 +9,6 @@
 - Look up current versions (.NET, actions, runner); do not answer from memory. Pin exact versions.
 - If something cannot be tested, say so. Do not write that it works.
 - Only what is in `docs/PLAN.md` is built. Ideas go there under "Open questions".
-- On the server SOKOL never opens, reads, copies or changes a file. Its only open port is the one for the search, and only when the setup switched the search on.
+- On the server SOKOL never opens, reads, copies or changes a file. Its only open port is the one for the page and the search.
+- The setup asks nothing. Whatever somebody has to choose is on the page, behind the password. The page never gives a right on the server: it only shows the command for the administrator.
 - SOVA gets only drawings (the rules in `docs/PLAN.md`), also when the search knows all files.

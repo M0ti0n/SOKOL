@@ -1,5 +1,22 @@
 # Changes
 
+## 0.4.0 (not released yet)
+
+SOKOL has a page for the browser, like the other apps of the family: `http://streznik:8098`.
+
+- Searching from any computer, tablet or phone in the network, also from Linux, without installing anything: tabs, kinds of files, columns, order, hidden files, copying a path. It looks like the window.
+- The settings of the server are on the page: folders are chosen by clicking, SOVA has a button to test the connection, and every folder says how it is. A change holds at once, without a new setup.
+- The settings have a password. The first one is chosen with a code that the setup shows on the server; `sokol password` shows a new code when somebody has forgotten it. Searching needs no password.
+- **The setup asks nothing any more.** It installs, and says which address to open. An update keeps everything; from 0.3.0 the folders, SOVA, the key, the port and the rights are taken over, and only the password is new.
+- `sokol allow <folder>` lets the service see a folder that it may not see. The page shows the whole command when one is needed. Enter means yes there.
+- Another app can have a link to a search: `http://streznik:8098/?q=1606-10-02`.
+- The window has "Nastavitve strežnika…" in its menu, and understands an address copied from the browser.
+- The search can no longer be switched off in the setup, because the page needs the port. Who had it off gets it with this version.
+
+Nothing has changed for SOVA, for other apps that ask, and for AI. A window of version 0.2.0 or 0.3.0 works with this server.
+
+The page can find files but not open them; for that there is the window. Opening from the page is planned for 0.5.0.
+
 ## 0.3.0 (pre-release)
 
 The window has the look of the other apps of the family (KOS, GNEZDO, SOVA, DETEL):

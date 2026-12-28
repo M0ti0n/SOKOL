@@ -4,12 +4,12 @@
 
 Two programs, one of them for two systems:
 
-- **`sokol.exe`**, a Windows service on the server with the files. It keeps a live list of all files and folders in the chosen folders, answers searches, and sends the names of the **drawings** to SOVA.
+- **`sokol.exe`**, a Windows service on the server with the files, with a page for the browser: the search, and the settings of the server. It keeps a live list of all files and folders in the chosen folders, answers searches, and sends the names of the **drawings** to SOVA.
   It never opens, reads, copies or changes a file.
 - **`sokol`**, the same program for a **Linux server** (64-bit Intel or AMD, systemd). Wished by the owner, first for a test at home.
 - **`sokol-iskanje.exe`**, a window for the computers, like the program "Everything". It asks the service, and opens a file over the network with the rights of the person who uses it.
 
-Each half can be switched off in the setup: only the search, or only SOVA.
+SOVA can be left out. The page and the search are always there.
 
 ## Which files go to SOVA
 
@@ -29,7 +29,16 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 
 | Decision | Why |
 |---|---|
-| **Decided by the owner:** SOKOL replaces "Everything" for the files on the server | search over all files, a window, open in the usual program. No page for tablets: SOVA and DETEL do that and can ask SOKOL |
+| **Decided by the owner:** SOKOL replaces "Everything" for the files on the server | search over all files, a window, open in the usual program. |
+| **Decided by the owner (28. 12. 2026):** SOKOL has a page for the browser, as the other apps have | "I thought it is the same as the rest of the apps that you connect to through the browser". Before, there was only the window, and the setup asked for everything in the command line. The page also serves tablets and computers with Linux. |
+| The setup asks nothing | nobody has to know a path by heart: folders are chosen by clicking. What the setup cannot know, the page asks. |
+| The settings have a password, the search has none | everybody may see the names in the chosen folders, but not choose other folders. The first password needs a code from the server, so that nobody else in the network can be the first. |
+| The service keeps what is chosen (`nastavitve`), the setup what it decided (`install.json`) | the service has to save, and must not be able to change its own port or rights. The setup only reads the folder of the service and never writes there, because the service could lead it to another file. |
+| The page never gives a right on the server; it shows the command `sokol allow …` | the service would need the rights of an administrator for it, and everything that goes wrong in it would go wrong with those rights |
+| The page is plain HTML, CSS and JavaScript inside the program | nothing to build, nothing from the internet, still one file |
+| Only our own page may ask (`Origin`, and a name that belongs to this server) | a page on the internet could otherwise use the browser of somebody in the company, also with a trick with names (DNS rebinding) |
+| After 5 wrong passwords a minute of waiting; one try at a time | guessing would take years, and it cannot keep the processor busy |
+| Changing the folders makes the lists again, all of them | simple and always right. 400,000 files need about 8 seconds, and the search says so meanwhile |
 | No sign-in for the search | as with "Everything" now, everybody in the network can see the names. The setup says so before it asks for folders. Folders that not everybody may see must not be chosen. |
 | The window is a program, not a web page | a web page may not open a file from the network in AutoCAD |
 | The window uses .NET Framework 4.8 | it is a part of Windows 10 and 11: one file below 1 MB, nothing to install. The letters are inside it (230 kB). |
@@ -40,10 +49,11 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | **Decided by the owner:** the tabs lie in the title bar, which is light sky blue (`#8CC3EC`) with dark words and a gold line on the tab in front | the list gets the row that the title had. The name of the server is still in the taskbar. For Windows it stays an ordinary window: moving, snapping, double click, its menu. Each app of the family has its own color at the top; white words would be hard to read on this one. |
 | Several tabs come back after the next start, a single one begins empty | who has many searches open wants them back; who only searches once expects an empty box |
 | At most 50 tabs | a mistake at the keyboard should not open thousands |
+| The page copies the path, it does not open files | a web page may not. Opening from the page through the window is planned for 0.5.0. |
 | The window opens files with the person's own rights | so the service still needs no right to read them, and nobody can open more than before |
 | The window asks before it starts a program (`.exe`, `.cmd` ...) and when the server suddenly names another place for a folder | http is not encrypted; somebody in the network could pretend to be the server |
 | The window copies files, but does not delete, rename or move them | a search is not the place for a mistake on the server; Ctrl+Enter opens the folder in Explorer |
-| Requests with an `Origin` header are refused | so a page on the internet cannot ask through somebody's browser |
+| Requests with an `Origin` header of another page are refused | so a page on the internet cannot ask through somebody's browser |
 | Windows itself (http.sys) holds the port | the service needs no more rights, and its process listens nowhere |
 | The name SOKOL (falcon: fast, and sees everything) | chosen by the owner before the first release, instead of the working name SRAKA |
 | .NET 10.0.16, SDK 10.0.405 | the long-term version in December 2026, supported until November 2028. Version 11 is not a long-term one. |
@@ -59,7 +69,7 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | The right `(CI)(RX)` on the drawings folder | it applies to folders only: the service sees names, sizes and times, and **cannot read the content of a drawing** even if it wanted to |
 | A local group is offered first, but only one that may read and nothing more | adding a member changes nothing in the folder and is quick. Groups of the domain cannot have this account as a member. |
 | `status` needs an administrator | only administrators may read the folder with the settings |
-| `C:\ProgramData\Sokol\log` also holds `status.json` | it is the only place where the service may write |
+| `C:\ProgramData\Sokol\log` also holds `status.json` | there the service may write, and in `nastavitve` |
 | The installed program is not in the PATH | a server with other programs should not get its PATH changed. The setup shows the full command. |
 | `uninstall` run from the installed copy | a running program cannot delete itself. It is moved to `C:\Windows\Temp`, and Windows deletes it at the next restart. Run from the downloaded file nothing remains. |
 | Two commands that `help` does not show | `service` is what Windows starts, `console` is for the tests |
@@ -69,7 +79,7 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | Decision | Why |
 |---|---|
 | One source for both systems | the list, the search and the sending are the same and are tested on both; only `src/Linux.cs` is different |
-| An own account `sokol` that cannot sign in and has no rights; systemd shows it the whole disk only for reading | the same as the account of the service on Windows. The only place where it may write is `/var/log/sokol`. |
+| An own account `sokol` that cannot sign in and has no rights; systemd shows it the whole disk only for reading | the same as the account of the service on Windows. It may write only in `/var/log/sokol` and `/var/lib/sokol`. |
 | An account `sokol` that somebody else made is never used | it could belong to a person |
 | The right is an ACL for this account: only "go through" for the folders above, names for the folder itself | on Linux "read a folder" means only its names. A group that already may read is offered too. Files made later take an entry over from their folder, so the service would be allowed to read those; Linux has no way to give new folders the right without that. SOKOL never opens them, and the setup says so. |
 | Everything that was given is taken back when the folder or SOKOL is removed | as on Windows |
@@ -94,7 +104,8 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | 11, 12 | `test_service.py` |
 | 13 | after every single test of `test_list.py`, and in `test_service.py` |
 | 14 | `measure.py` |
-| search, MCP | `test_search.py` |
+| search, MCP, settings | `test_search.py` |
+| the page | `test_page.py`, in Chrome, also as on a phone |
 | Linux: setup, service, rights, firewall, update, uninstall | `test_linux.py`, on Ubuntu 24.04 and 26.04 |
 | the window | `test_pc.py`: typing, opening over a share, server away, questions, tabs, hidden files |
 
@@ -108,9 +119,11 @@ checklist in `NAVODILA.md`. Also not tested: Windows Server 2016 and 2019, Serve
 - Several numbers at once (`1606-10-02, 1607-10-02`, or cells copied from Excel) as "one or the other". Now all words must be in the name, and the window advises one tab for each number.
 - Small writing mistakes (`nosilci` for `nosilec`, y and z changed). Now nothing is found, and the window advises only the beginning of the word.
 - Which version of Windows Server it is.
-- **An app for Linux** with the same look (wished by the owner, after the one for Windows). Which Linux, and how the shared folder is mounted there, is not known yet.
+- **An app for Linux** with the same look (wished by the owner). The page does the searching there now; what is missing is opening a file. Which Linux, and how the shared folder is mounted there, is not known yet.
 - **Files on the computer itself** as a separate choice in the window (wished by the owner, for later).
 - KOS, GNEZDO, DETEL and SOVA can ask SOKOL (`docs/SEARCH.md`); their part is in their own repositories.
+- **0.5.0:** a double click on the page opens the file through the window, when the window is on that computer.
+- https for the page. Now the password goes through the company network without encryption, as in the other apps of the family; the page says so.
 - Tray icon and a key that opens the window from everywhere, as in "Everything".
 - Should SOVA show "the folder is away" separately? Now only `sokol status` and the Event Log say it, because `hello` goes on. It would need one more field in `hello`.
 - Signing the program (a certificate costs money every year) would end the questions of SmartScreen.

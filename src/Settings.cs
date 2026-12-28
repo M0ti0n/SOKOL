@@ -19,6 +19,7 @@ static class Places
     public static string Old => Path.Join(Data, "settings.json");      // of 0.3.0 and before; the tests use it too
     public static string Own => Data == Linux.Data ? Linux.Own : Path.Join(Data, "nastavitve");
     public static string Settings => Path.Join(Own, "settings.json");
+    public static string Last => Path.Join(Own, "settings.last.json");  // the one before, if something happens to it
     public static string Logs => Data == Linux.Data ? Linux.Logs : Path.Join(Data, "log");
     public static string Status => Path.Join(Logs, "status.json");
     public static string Log(int i) => Path.Join(Logs, i == 0 ? "sokol.log" : $"sokol.{i}.log");
@@ -54,7 +55,7 @@ sealed partial class Settings
         var j = d.RootElement;
         var s = new Settings
         {
-            Url = j.GetProperty("url").GetString()!,
+            Url = j.GetProperty("url").GetString() ?? throw new FormatException(),
             Key = j.GetProperty("key").GetString()!,
             Inside = [.. j.GetProperty("inside").EnumerateArray().Select(x => x.GetString()!)],
             Night = TimeOnly.ParseExact(j.GetProperty("night").GetString()!, "HH:mm"),
@@ -74,7 +75,14 @@ sealed partial class Settings
     /// <summary>What the service works with. Nothing chosen yet is not an error: then only the page is there.</summary>
     public static Settings Now()
     {
-        var s = File.Exists(Places.Settings) ? Load(Places.Settings) : File.Exists(Places.Old) ? Load(Places.Old) : new Settings();
+        Settings? s = null;
+        foreach (string file in (string[])[Places.Settings, Places.Last])
+        {
+            if (!File.Exists(file)) continue;
+            try { s = Load(file); break; }
+            catch (Exception e) when (Broken(e)) { Sokol.Log.Problem($"Datoteka z nastavitvami je poškodovana: {file}. " + (file == Places.Settings ? "Vzamem prejšnjo." : "Nastavitve je treba vnesti znova.")); }
+        }
+        s ??= File.Exists(Places.Old) ? Load(Places.Old) : new Settings();
         s.Port = Installation.Read()?.Port ?? (File.Exists(Places.Old) ? Load(Places.Old).Port : 0);
         return s;
     }
@@ -82,14 +90,20 @@ sealed partial class Settings
     /// <summary>For the setup, which only wants to know: null when there are none or they cannot be read.</summary>
     public static Settings? Peek()
     {
-        try { return File.Exists(Places.Settings) ? Load(Places.Settings) : File.Exists(Places.Old) ? Load(Places.Old) : null; }
-        catch (Exception e) when (Broken(e) || e is IOException or UnauthorizedAccessException) { return null; }
+        foreach (string file in (string[])[Places.Settings, Places.Last, Places.Old])
+        {
+            try { if (File.Exists(file)) return Load(file); }
+            catch (Exception e) when (Broken(e) || e is IOException or UnauthorizedAccessException) { }
+        }
+        return null;
     }
 
     /// <summary>The key for SOVA as it is sent.</summary>
     public string PlainKey() => Key.Length > 0 ? Secret.Show(Key) : Environment.GetEnvironmentVariable("SOKOL_KEY") ?? "";
 
     public Settings Copy() => (Settings)MemberwiseClone();
+
+    static bool Whole(string file) { try { Load(file); return true; } catch (Exception e) when (Broken(e)) { return false; } }
 
     public void Save()
     {
@@ -110,6 +124,7 @@ sealed partial class Settings
             w.WriteString("night", Night.ToString("HH:mm"));
             w.WriteEndObject();
         }
+        if (File.Exists(Places.Settings) && Whole(Places.Settings)) File.Copy(Places.Settings, Places.Last, true);
         App.WriteFile(Places.Settings, Encoding.UTF8.GetString(m.ToArray()));
     }
 }

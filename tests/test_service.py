@@ -45,7 +45,7 @@ def code_of(t):
 
 def typed(command, lines):
     """runs a command that the page shows, copied into PowerShell"""
-    r = subprocess.run(["powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $OutputEncoding = [Text.Encoding]::UTF8; $input | " + command + "; exit $LASTEXITCODE"], input="".join(x + "\n" for x in lines).encode(), capture_output=True, timeout=200, env=CLEAN)
+    r = subprocess.run(["powershell", "-NoProfile", "-Command", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $OutputEncoding = [Text.UTF8Encoding]::new($false); $input | " + command + "; exit $LASTEXITCODE"], input="".join(x + "\n" for x in lines).encode(), capture_output=True, timeout=200, env=CLEAN)
     t = r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
     print("    | " + t.strip().replace("\r", "").replace("\n", "\n    | "))
     assert r.returncode == 0, r.returncode
@@ -143,6 +143,7 @@ class Installed(unittest.TestCase):
         a = self.page.save([self.d], url=self.sova.url, key=KEY)
         self.assertNotIn(KEY, json.dumps(a))
         until(lambda: self.page("get")["status"]["folders"][0]["access"] == "denied", 10)
+        time.sleep(2.5)                                  # the status is written every two seconds
         self.assertIn("NAPAKA", sokol(self.exe, "status", code=1))
         t = typed(self.page("get")["folders"][0]["command"], ["d"])
         self.assertIn("samo gledati imena", t)

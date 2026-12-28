@@ -160,6 +160,7 @@ class Installed(unittest.TestCase):
         a = self.page.save([self.d], url=self.sova.url, key=KEY)
         self.assertNotIn(KEY, json.dumps(a))
         until(lambda: self.page("get")["status"]["folders"][0]["access"] == "denied", 10)
+        time.sleep(2.5)                                  # the status is written every two seconds
         self.assertIn("NAPAKA", sokol(self.exe, "status", code=1))
         c = self.page("get")["folders"][0]["command"]
         self.assertEqual(c, f"sudo sokol allow '{self.d}'")

@@ -310,7 +310,8 @@ class Settings(Base):
         with OPENER.open(f"http://{me}/", timeout=10) as r:
             self.assertIn("frame-ancestors 'none'", r.headers["Content-Security-Policy"])
             self.assertIn("SOKOL", r.read().decode())
-        self.assertEqual([self.ask(x, method="GET")[0] for x in ("/sokol.js", "/index.html", "/../install.json", "/api/admin")], [200, 404, 404, 405])
+        self.assertEqual([self.ask(x, method="GET")[0] for x in ("/sokol.js", "/index.html", "/api/admin")], [200, 404, 405])
+        self.assertIn(self.ask("/../install.json", method="GET")[0], (403, 404))                    # Windows itself says 403
 
     def test_changes_while_it_runs(self):
         """Other folders, then only another way to open them: the search has them at once, and the number of the change says so."""
@@ -334,6 +335,26 @@ class Settings(Base):
         self.s.start()
         until(lambda: self.ask("/api/search", {"q": ""})[0] == 200 and self.find("") == ["b.dwg"], 20, "kept")
         self.a.enter()
+
+    def test_damaged_settings(self):
+        """The file with the settings is broken, for example after the power went: the last good one is used. When that one is broken too, the page asks for a new password with a code."""
+        self.a.begin("ABCDE23456").save([{"path": self.d, "share": ""}])
+        self.a.save([{"path": self.d, "share": "N:\\"}])
+        d = os.path.join(self.s.dir, "nastavitve")
+        for both in (False, True):
+            self.s.stop()
+            for n in ("settings.json", "settings.last.json")[:1 + both]:
+                with open(os.path.join(d, n), "wb") as f:
+                    f.write(b"" if both else b'{"url": "')
+            self.s.start()
+            until(lambda: self.ask("/api/state")[0] == 200, 20, "goes on")
+            self.assertIn("poškodovan", self.s.log())
+            if not both:
+                until(lambda: self.find("a") == ["a.dwg"], 10)
+                self.a.enter()
+        self.assertEqual(self.a.raw("state")[1]["password"], False)
+        self.a.begin("ABCDE23456").save([{"path": self.d, "share": ""}])
+        until(lambda: self.find("a") == ["a.dwg"], 10)
 
     def test_old_key_does_not_go_to_a_new_address(self):
         a = self.a.begin("ABCDE23456")

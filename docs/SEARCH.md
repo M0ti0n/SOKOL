@@ -1,11 +1,13 @@
 # Searching in SOKOL: for other apps and for AI
 
-SOKOL answers searches on one port of the Windows server (`8098` unless the setup says otherwise). The window for the computers uses the same requests. Everything here only reads: names, sizes and
+SOKOL answers searches on one port of the server (`8098` unless the setup says otherwise). The page for the browser and the window for the computers use the same requests. Everything here only reads: names, sizes and
 times. There is no request that opens, sends or changes a file.
 
-There is **no key and no sign-in**: whoever is in the company network may ask, as with a shared folder. The firewall rule from the setup lets only addresses of a local network through.
+There is **no key and no sign-in**: whoever is in the company network may ask, as with a shared folder. Only addresses of a local network get an answer. The password on the page is only for the settings of the server; no other app needs it, and there is no key for other apps to change them.
 
-Only `POST` with JSON in UTF-8, at most 64 kB. A request with an `Origin` header is refused with `403`, so web pages in a browser cannot ask directly. An app asks from its **server**, not from its page.
+**The simplest way for another app is a link:** `http://streznik:8098/?q=1606-10-02` opens the page of SOKOL with that search, in a tab of its own there. `&kind=cad` and the other kinds from below work too. Since version 0.4.0.
+
+Only `POST` with JSON in UTF-8, at most 64 kB. A request with an `Origin` header of another page is refused with `403`, so other web pages in a browser cannot ask directly. An app asks from its **server**, not from its page.
 
 ## `POST /api/search`
 
@@ -43,7 +45,7 @@ All fields can be left out. How words work:
 | `found` | how many there are; `items` has at most `limit` of them |
 | `hidden` | how many more there would be without `hide`. Show this number to people, so that no file seems to be missing |
 | `files`, `dirs` | everything on the list |
-| `change` | goes up with every change of the list. After a start of SOKOL it can be lower |
+| `change` | another number after every change of the list or of the chosen folders. After a start of SOKOL it can be lower |
 | `listing` | `true`: the first list is still being made, so something may be missing |
 | `folders` | the chosen folders. `share` is how Windows computers open the folder; it can be empty |
 | `f`, `p` | the number of the folder in `folders`, and the path in it, with `/` |
@@ -56,7 +58,7 @@ An app on Linux that has the same files mounted puts its own folder in place of 
 
 ## `POST /api/state`
 
-Send `{}`. The answer `{"change": 51234, "listing": false, "version": "0.3.0"}` costs almost nothing. Ask every few seconds, and search again only when `change` is different.
+Send `{}`. The answer `{"change": 51234, "listing": false, "version": "0.4.0"}` costs almost nothing. Ask every few seconds, and search again only when `change` is different.
 
 ## AI: `POST /mcp`
 
