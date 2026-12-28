@@ -96,6 +96,8 @@ class Installed(unittest.TestCase):
         print("    | " + t.strip().replace("\r", "").replace("\n", "\n    | "))
         self.assertIn("datotek: 31, od tega risb: 30,", t)
         self.assertIn("Nič ni bilo poslano", t)
+        t = cmd(*c[:-1], c[-1].replace(self.d, self.d + "\\2026\\N26-0001 Stroj\\"))      # a space in the name and a backslash at the end, as the Tab key writes it
+        self.assertIn("datotek: 10,", t)
         cmd("powershell", "-NoProfile", "-Command", f"Unblock-File '{self.exe}'")
         self.assertFalse(os.path.exists(self.exe + ":Zone.Identifier"))
         self.assertIsNone(service())
@@ -252,6 +254,7 @@ class Installed(unittest.TestCase):
         shutil.copy(self.exe, new)
         with open(new, "ab") as f:
             f.write(b"newer")
+        os.chmod(new, 0o444)                             # read-only, as after copying from a CD: the updates and the uninstall after this must not mind
         with open(DATA + "\\settings.json", encoding="utf-8") as f:
             before = json.load(f)
         old = service()[1]

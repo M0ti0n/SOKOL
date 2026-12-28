@@ -5,6 +5,10 @@
 - The window has tabs: many searches can be open at the same time. Every tab has its own words, kind of files, order, list, chosen files and place in the list. Several tabs are there again after the next start.
 - The tabs lie in the title bar, so they take no room from the list.
 - The window is sky blue at the top instead of grey, with a gold line on the tab in front. Strong contrast in Windows keeps its own colors.
+- A whole path in the search box, copied from Explorer or a mail, finds that file or folder.
+- Fixed: a `sokol.exe` with the property "read-only" could be installed, but not updated or removed.
+- Fixed: `check "D:\Folder\"` in PowerShell said that the folder does not exist.
+- Fixed: in the smallest window a hint was cut off, and screen readers had no name for the search box.
 
 ## 0.1.0 (pre-release)
 

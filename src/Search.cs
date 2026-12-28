@@ -64,15 +64,16 @@ sealed class Query
 
     readonly List<Word> words = [], not = [];
     readonly string whole;
-    readonly bool anyBare;
+    readonly bool anyBare, path;
     public readonly Kind Kind;
     public readonly uint Full;                                 // a bit for each word
 
     public bool Empty => words.Count == 0;
 
-    public Query(string text, Kind kind)
+    Query(string text, Kind kind, bool path = false)
     {
         Kind = kind;
+        this.path = path;
         foreach (var (t, no) in Split(text))
         {
             string f = Folding.Fold(t);
@@ -85,7 +86,36 @@ sealed class Query
         }
         anyBare = words.Concat(not).Any(w => w.Bare.Length > 0);
         Full = words.Count == 32 ? uint.MaxValue : (1u << words.Count) - 1;
-        whole = string.Join(' ', words.Select(w => w.Text));
+        whole = path && words.Count > 0 ? words[^1].Text : string.Join(' ', words.Select(w => w.Text));
+    }
+
+    const int Longest = 500;
+
+    /// <summary>
+    /// What somebody typed. A whole path, copied from Explorer or a mail, is understood too: the part up to the chosen folder is taken away,
+    /// because it is different on every computer (D:\Narocila, N:\, \\server\Narocila), and every part after it is looked for as it is.
+    /// </summary>
+    public static Query Of(string text, Kind kind, IReadOnlyList<Root> roots)
+    {
+        string t = text.Trim().Trim('"').Trim();
+        if (t.StartsWith("file:", StringComparison.OrdinalIgnoreCase))
+        {
+            t = Uri.UnescapeDataString(t[5..]).Replace('/', '\\');
+            string bare = t.TrimStart('\\');
+            t = bare.Length > 1 && bare[1] == ':' ? bare : "\\\\" + bare;
+        }
+        bool net = t.StartsWith("\\\\"), disk = t.Length > 2 && char.IsAsciiLetter(t[0]) && t[1] == ':' && t[2] is '\\' or '/';
+        if (!net && !disk || t.Contains('"')) return new(text.Length > Longest ? text[..Longest] : text, kind);
+        var parts = t.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        int from = Math.Min(parts.Length, net ? 2 : 1);
+        foreach (var r in roots)
+            foreach (string known in (string[])[r.Share, r.Path])
+            {
+                string name = known.Split(['\\', '/'], StringSplitOptions.RemoveEmptyEntries).LastOrDefault("");
+                if (name.Length == 0 || name.EndsWith(':')) continue;
+                for (int i = 0; i < parts.Length; i++) if (Folding.Fold(parts[i]) == Folding.Fold(name)) { from = Math.Max(from, i + 1); break; }
+            }
+        return new(string.Join(' ', parts[from..].Select(p => $"\"{p}\"")), kind, true);
     }
 
     static IEnumerable<(string, bool)> Split(string s)
@@ -127,6 +157,7 @@ sealed class Query
         uint here = 0;
         for (int i = 0; i < words.Count; i++) if (Has(words[i], folded, bare)) here |= 1u << i;
         if (here == Full) rank = folded.StartsWith(whole) && (folded.Length == whole.Length || folded.LastIndexOf('.') == whole.Length) ? 0 : 1;
+        if (path && folded.SequenceEqual(whole)) rank = 0;     // the last part of the path is this file or folder itself
         return above | here;
     }
 

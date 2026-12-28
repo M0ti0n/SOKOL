@@ -64,6 +64,19 @@ class Finding(Base):
         self.assertEqual(one('"peskalni stroj" .docx'), ["Ponudba žleb.docx"])
         self.assertEqual(one('"stroj peskalni"'), [])
         self.assertEqual(one("2026\\N26-0002 nosilec"), ["1607-10-02 Nosilec.dwg"])
+        # a whole path, as it is on the server, on a computer, in a mail; what is before the chosen folder does not matter
+        wanted = "2026/N26-0001 Peskalni stroj/RISBE/1606-10-02 Plošča.dwg"
+        for p in ("\\\\streznik\\Narocila\\", "\\\\192.168.1.10\\narocila\\", "\\\\drug\\mapa\\", "\\\\streznik\\d$\\Narocila\\", "D:\\Narocila\\", "N:\\", "N:\\Narocila\\", self.d.replace("/", "\\") if os.name == "nt" else "D:/Narocila/"):
+            with self.subTest(before=p):
+                q = p.rstrip("\\") + "\\" + wanted.replace("/", "\\")
+                self.assertEqual(self.find(q), [wanted])
+                self.assertEqual(self.find(f' "{q}" '), [wanted])
+                self.assertEqual(self.find(q[:q.index("\\RISBE")])[0], "2026/N26-0001 Peskalni stroj")
+                self.assertEqual(self.find(q + "x"), [])
+        self.assertEqual(self.find("file://streznik/Narocila/2026/N26-0001%20Peskalni%20stroj/RISBE/1606-10-02%20Plo%C5%A1%C4%8Da.dwg"), [wanted])
+        self.assertEqual(self.find("file:///D:/Narocila/2025/N25-0412%20Zalogovnik/cene.xlsx"), ["2025/N25-0412 Zalogovnik/cene.xlsx"])
+        self.assertEqual(len(self.find("\\\\streznik\\Narocila")), len(self.find("")))                          # the chosen folder itself: everything
+        self.assertEqual(self.find("\\\\"), self.find(""))
         self.assertEqual(one("temp"), [])
         self.assertEqual(one("skrito"), [])
         self.assertEqual(one("ni tega"), [])

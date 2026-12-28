@@ -26,6 +26,7 @@ All fields can be left out. How words work:
 - Big and small letters, and the marks on č, š, ž, đ and similar letters, do not matter.
 - A word with digits also finds other ways of writing the number: `16061002` finds `1606-10-02`.
 - `"two words"` belong together. `!word` must not be there. `*` and `?` stand for any characters and then the word is the whole name: `*.xlsx`.
+- A whole path is understood, too: `\\streznik\Narocila\2026\N26-0001 Stroj`, `N:\2026\…` or `file://…`. The part up to the chosen folder does not matter, because it is different on every computer.
 - The best first: the name is exactly this, then all words are in the name itself, then the rest; in each group folders first and then the newest.
 
 ```json
@@ -53,7 +54,7 @@ An app on Linux that has the same files mounted puts its own folder in place of 
 
 ## `POST /api/state`
 
-Send `{}`. The answer `{"change": 51234, "listing": false, "version": "0.1.0"}` costs almost nothing. Ask every few seconds, and search again only when `change` is different.
+Send `{}`. The answer `{"change": 51234, "listing": false, "version": "0.2.0"}` costs almost nothing. Ask every few seconds, and search again only when `change` is different.
 
 ## AI: `POST /mcp`
 

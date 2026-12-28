@@ -301,6 +301,8 @@ static partial class Setup
             throw new SayException("Končano. Nič ni bilo spremenjeno.");
     }
 
+    static void Writable(string file) { if (File.Exists(file)) File.SetAttributes(file, FileAttributes.Normal); }
+
     /// <summary>Program and folders. The service may read the settings and write only into the "log" folder.</summary>
     static void Copy(Settings s)
     {
@@ -317,7 +319,10 @@ static partial class Setup
             Directory.CreateDirectory(Places.Program);
             if (!same)
             {
+                Writable(Places.Exe + ".new");
+                Writable(Places.Exe);
                 File.Copy(me, Places.Exe + ".new", true);
+                Writable(Places.Exe + ".new");                 // a copy keeps "read-only", and then the next update would not be possible
                 for (int i = 0; ; i++)
                 {
                     try { File.Move(Places.Exe + ".new", Places.Exe, true); break; }
@@ -560,13 +565,20 @@ static partial class Setup
     // ---- check --------------------------------------------------------------------------------------------------------
 
     /// <summary>Counts, sends nothing. For the first try before installing, with the rights of the person who runs it.</summary>
+    /// <summary>
+    /// PowerShell gives "D:\My folder\" to a program as D:\My folder", because \" means a quotation mark there. People get this from the Tab key.
+    /// No folder has a quotation mark in its name, so it can only be this.
+    /// </summary>
+    static string Whole(string typed) { string p = typed.Trim().Trim('"'); return p.Length == 2 && p[1] == ':' ? p + "\\" : p; }
+
     public static int Check(string[] folders)
     {
         var s = new Settings { Port = 1 };                      // count everything
         if (folders.Length == 0 && OperatingSystem.IsWindows() && Environment.IsPrivilegedProcess && File.Exists(Places.Settings)) s = Settings.Load(Places.Settings);
         else if (folders.Length == 0) folders = [Ask.Line("Mapa, na primer D:\\Narocila")];
-        foreach (string p in folders)
+        foreach (string typed in folders)
         {
+            string p = Whole(typed);
             if (!Directory.Exists(p)) throw new SayException($"Mape {p} ni. Preveri črkovanje.");
             s.Roots.Add(new("mapa", Path.GetFullPath(p), ""));
         }
@@ -610,6 +622,7 @@ static partial class Setup
         Scm.Delete();
         EventLog.Unregister();
         bool later = false;
+        if (Directory.Exists(Places.Program)) foreach (string f in Directory.GetFiles(Places.Program)) Writable(f);
         if (string.Equals(Environment.ProcessPath, Places.Exe, StringComparison.OrdinalIgnoreCase))
         {
             // A running program cannot delete its own file, but it can move it away. Windows deletes it at the next start.

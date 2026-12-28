@@ -49,6 +49,18 @@ namespace Sokol.Pc
         /// <summary>The grey words in an empty box.</summary>
         public static void Hint(TextBox box, string text) { if (Show != -1) SendMessageW(box.Handle, 0x1501, (IntPtr)1, text); }
 
+        [ComImport, Guid("6E26E776-04F0-495D-80E4-3330352E3169"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        interface INames { void SetPropValue(IntPtr key, uint length, Guid what, [MarshalAs(UnmanagedType.Struct)] object value); void SetPropServer(IntPtr key, uint length, IntPtr what, int count, IntPtr server, int scope); void ClearProps(IntPtr key, uint length, IntPtr what, int count); void SetHwndProp(IntPtr window, uint id, uint child, Guid what, [MarshalAs(UnmanagedType.Struct)] object value); void SetHwndPropStr(IntPtr window, uint id, uint child, Guid what, [MarshalAs(UnmanagedType.LPWStr)] string value); }
+
+        /// <summary>The name that a screen reader says. For a box to type in, Windows does not take it from .NET.</summary>
+        public static void Name(Control c, string name)
+        {
+            if (Show == -1) return;
+            try { ((INames)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("B5F8350B-0548-48B1-A6EE-88BD00B4A5E7")))).SetHwndPropStr(c.Handle, 0xFFFFFFFC, 0, new Guid("608D3DF8-8128-4AA7-A428-F55E49267291"), name); }
+            catch (COMException) { }                           // only a help; the window works without it
+            catch (InvalidCastException) { }
+        }
+
         /// <summary>From this row Shift and an arrow choose more.</summary>
         public static void Mark(ListView list, int row) { if (Show != -1) SendMessageW(list.Handle, 0x1043, IntPtr.Zero, (IntPtr)row); }
 
@@ -224,6 +236,7 @@ namespace Sokol.Pc
             Shown += (s, e) =>
             {
                 Native.Hint(box, "Ime datoteke, številka risbe ali naročila");
+                Native.Name(box, box.AccessibleName);
                 RememberedTabs();
                 if (memory["streznik"].Length == 0) AskServer(); else Connect(memory["streznik"]);
                 box.Focus();
@@ -778,7 +791,7 @@ namespace Sokol.Pc
             else if ((e.KeyCode == Keys.C || e.KeyCode == Keys.Insert) && e.Control) CopyFiles();
             else if (e.KeyCode == Keys.A && e.Control) ChooseAll();
             else if (e.KeyCode == Keys.V && e.Control || e.KeyCode == Keys.Insert && e.Shift) { box.Focus(); box.SelectAll(); box.Paste(); }      // a number from a drawing: search for it
-            else if (e.KeyCode == Keys.X && e.Control || e.KeyCode == Keys.Delete || e.KeyCode == Keys.F2) left.Text = "SOKOL datotek ne premika, ne briše in ne preimenuje. To naredi v mapi: Ctrl+Enter.";
+            else if (e.KeyCode == Keys.X && e.Control || e.KeyCode == Keys.Delete || e.KeyCode == Keys.F2) left.Text = "SOKOL datotek ne spreminja. Odpri mapo: Ctrl+Enter.";
             else if (e.KeyCode == Keys.F5) Search(true);
             else if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.F && e.Control || e.KeyCode == Keys.Up && !e.Shift && list.SelectedIndices.Count == 1 && list.SelectedIndices[0] == 0) { box.Focus(); box.SelectAll(); }
             else return;

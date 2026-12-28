@@ -633,6 +633,28 @@ public static class Reader {
         self.mouse(r - button // 2, y)
         self.p.wait(10)
 
+    def test_a_beginner(self):
+        """What the first trial with the harness found: a whole path in the box, a hint that did not fit, a box without a name for a screen reader."""
+        os.makedirs(os.path.dirname(self.memory), exist_ok=True)
+        with open(self.memory, "w", encoding="utf-8") as f:
+            f.write("streznik=127.0.0.1\n")
+        self.start()
+        until(lambda: self.rows() == 62, 20)
+        if "HARNESS_OUT" in os.environ and not any(text(c) == "Zavihki" for c in children(self.main())):
+            self.skipTest("only since version 0.2.0")
+        self.type(f'"{self.share}\\2026\\N26-0003 Peskalni stroj\\Ponudba & cene, 100 % (č š ž).sokoltest"')
+        until(lambda: self.rows() == 1, 5)
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+                              f"[Windows.Automation.AutomationElement]::FromHandle([IntPtr]{self.part('EDIT')}).Current.Name"], capture_output=True, env={k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"})
+        self.assertEqual(out.stdout.decode("utf-8").strip(), "Išči", out.stderr)
+        u.SetWindowPos(self.main(), None, 10, 10, 560, 320, 4)
+        r = w.RECT()
+        u.GetWindowRect(self.part("HEADER"), ctypes.byref(r))
+        self.mouse(r.left + 100, r.bottom + 8)
+        self.press(0x2E)
+        time.sleep(0.5)
+        picture(self.main(), "najmanjse-okno")
+
     def test_the_place_of_the_folder_changes(self):
         """If the server suddenly says that the files are somewhere else, nothing is opened there before the person says yes."""
         os.makedirs(os.path.dirname(self.memory), exist_ok=True)

@@ -114,7 +114,7 @@ sealed class Web(Settings settings, Folder[] folders)
 
     public (List<Hit>, Hits) Find(string text, Kind kind, Order order, bool down, int limit)
     {
-        var q = new Query(text.Length > 500 ? text[..500] : text, kind);
+        var q = Query.Of(text, kind, settings.Roots);
         var hits = new Hits(limit, order, down);
         for (int i = 0; i < folders.Length; i++) folders[i].Search(q, i, hits);
         return (hits.Sorted(), hits);
