@@ -13,6 +13,7 @@ namespace Sokol.Pc
         public static Color Bar { get { return Or(224, SystemColors.Control); } }                 // the tab in front, the search, the bottom
         public static Color Line { get { return Or(148, SystemColors.ControlText); } }
         public static Color Under { get { return Or(255, SystemColors.Control); } }               // a small button under the mouse
+        public static Color Soft { get { return Or(90, SystemColors.GrayText); } }                 // small explanations on the grey
         public static Color Asleep { get { return Or(110, SystemColors.GrayText); } }             // the buttons of a window that is not in front
 
         /// <summary>The line at the bottom. Windows would paint its own light grey over the color.</summary>

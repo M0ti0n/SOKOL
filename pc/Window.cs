@@ -793,7 +793,7 @@ namespace Sokol.Pc
             {
                 var p = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(14), ColumnCount = 1 };
                 var text = new TextBox { Text = memory["streznik"], Width = Width / 3, AccessibleName = "Ime ali naslov strežnika", Margin = new Padding(3, 6, 3, 6) };
-                var about = new Label { AutoSize = true, ForeColor = SystemColors.GrayText, MaximumSize = new Size(Width / 3, 0), Text = "Na primer STREZNIK ali 192.168.1.10. Na strežniku ga pokaže »sokol status«." };
+                var about = new Label { AutoSize = true, ForeColor = Look.Soft, MaximumSize = new Size(Width / 3, 0), Text = "Na primer STREZNIK ali 192.168.1.10. Na strežniku ga pokaže »sokol status«." };
                 var ok = new Button { Text = "V redu", AutoSize = true, UseVisualStyleBackColor = true, DialogResult = DialogResult.OK };
                 var no = new Button { Text = "Prekliči", AutoSize = true, UseVisualStyleBackColor = true, DialogResult = DialogResult.Cancel };
                 var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Anchor = AnchorStyles.Right, Margin = new Padding(0, 14, 0, 0) };
