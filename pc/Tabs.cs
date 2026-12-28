@@ -149,24 +149,18 @@ namespace Sokol.Pc
             int size = SystemInformation.SmallIconSize.Width;
             if (Picture != null) g.DrawIcon(Picture, new Rectangle(Unit / 2, (Height - size) / 2, size, size));
             foreach (int b in new[] { Hit.Minimize, Hit.Maximize, Hit.Close }) Button(g, b);
+            bool lines = SystemInformation.HighContrast;       // there all the areas have the same color, so lines keep them apart
             using (var line = new Pen(Look.Line))
             {
-                g.DrawLine(line, 0, Height - 1, Width, Height - 1);
+                if (lines) g.DrawLine(line, 0, Height - 1, Width, Height - 1);
                 for (int i = first; i < first + shown; i++)
                 {
                     var r = Place(i);
-                    if (i == active)
-                    {
-                        using (var b = new SolidBrush(Look.Bar)) g.FillRectangle(b, r);
-                        g.DrawLines(line, new[] { new Point(r.Left, r.Bottom - 1), new Point(r.Left, r.Top), new Point(r.Right, r.Top), new Point(r.Right, r.Bottom - 1) });
-                        using (var b = new SolidBrush(SystemColors.Highlight)) g.FillRectangle(b, r.Left, r.Top, r.Width + 1, Math.Max(2, Unit / 7));
-                    }
-                    else
-                    {
-                        if (i == under && !dragging) using (var b = new SolidBrush(Look.Bar)) g.FillRectangle(b, Rectangle.Inflate(r, -1, -Unit / 6));
-                        if (i + 1 != active && i + 1 < first + shown) g.DrawLine(line, r.Right, r.Top + Unit / 2, r.Right, r.Bottom - Unit / 2);
-                    }
-                    TextRenderer.DrawText(g, titles[i], Font, WordsPlace(i), SystemColors.ControlText, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+                    r.Width -= 2;                              // the blue between two tabs
+                    using (var b = new SolidBrush(i == active ? Look.Bar : i == under && !dragging ? Look.Hover : Look.Behind)) g.FillRectangle(b, r.Left, r.Top, r.Width, r.Height - (lines && i != active ? 1 : 0));
+                    if (lines) g.DrawLines(line, new[] { new Point(r.Left, r.Bottom - 1), new Point(r.Left, r.Top), new Point(r.Right, r.Top), new Point(r.Right, r.Bottom - 1) });
+                    if (i == active) using (var b = new SolidBrush(Look.Gold)) g.FillRectangle(b, r.Left, r.Top, r.Width, Math.Max(3, Unit / 5));
+                    TextRenderer.DrawText(g, titles[i], Font, WordsPlace(i), Look.Ink, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
                     if (HasX)
                     {
                         if (i == under && underX) Light(g, XPlace(i));
@@ -200,8 +194,8 @@ namespace Sokol.Pc
         {
             var r = ButtonPlace(button);
             bool on = hover == button, close = button == Hit.Close;
-            if (on) using (var b = new SolidBrush(SystemInformation.HighContrast ? SystemColors.Highlight : close ? Color.FromArgb(196, 43, 28) : Pressed == button ? Look.Bar : Color.FromArgb(232, 232, 232))) g.FillRectangle(b, r);
-            Color c = on ? (SystemInformation.HighContrast ? SystemColors.HighlightText : close ? Color.White : SystemColors.ControlText) : awake ? SystemColors.ControlText : Look.Asleep;
+            if (on) using (var b = new SolidBrush(SystemInformation.HighContrast ? SystemColors.Highlight : close ? Color.FromArgb(196, 43, 28) : Pressed == button ? Look.Behind : Look.Hover)) g.FillRectangle(b, r);
+            Color c = on ? (SystemInformation.HighContrast ? SystemColors.HighlightText : close ? Color.White : Look.Ink) : awake ? Look.Ink : Look.Asleep;
             int s = Unit / 3, x = r.Left + r.Width / 2 - s, y = r.Top + r.Height / 2 - s, w = 2 * s;
             using (var pen = new Pen(c, Math.Max(1, Unit / 15)))
             {
@@ -226,7 +220,7 @@ namespace Sokol.Pc
         void Lines(Graphics g, params Point[] p)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var pen = new Pen(SystemColors.ControlText, Math.Max(1f, Unit / 11f))) g.DrawLines(pen, p);
+            using (var pen = new Pen(Look.Ink, Math.Max(1f, Unit / 11f))) g.DrawLines(pen, p);
             g.SmoothingMode = SmoothingMode.Default;
         }
 

@@ -33,7 +33,7 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | The window is a program, not a web page | a web page may not open a file from the network in AutoCAD |
 | The window uses .NET Framework 4.8 | it is a part of Windows 10 and 11: one file below 1 MB, nothing to install |
 | **Decided by the owner:** the window has tabs, each with its own search | with the keys of a browser. Only the tab in front asks the server, so many tabs cost the server nothing; a tab is refreshed when it comes to the front. The columns are the same in all tabs, the order is not. |
-| **Decided by the owner:** the tabs lie in the title bar, and the window is a slightly darker grey | the list gets the row that the title had. The name of the server is still in the taskbar. For Windows it stays an ordinary window: moving, snapping, double click, its menu. |
+| **Decided by the owner:** the tabs lie in the title bar, which is light sky blue (`#8CC3EC`) with dark words and a gold line on the tab in front | the list gets the row that the title had. The name of the server is still in the taskbar. For Windows it stays an ordinary window: moving, snapping, double click, its menu. Each app of the family has its own color at the top; white words would be hard to read on this one. |
 | Several tabs come back after the next start, a single one begins empty | who has many searches open wants them back; who only searches once expects an empty box |
 | At most 50 tabs | a mistake at the keyboard should not open thousands |
 | The window opens files with the person's own rights | so the service still needs no right to read them, and nobody can open more than before |

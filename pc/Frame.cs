@@ -5,25 +5,29 @@ using System.Windows.Forms;
 
 namespace Sokol.Pc
 {
-    /// <summary>The greys of the window. Somebody who has chosen strong contrast in Windows gets his own colors.</summary>
+    /// <summary>The colors of the window: sky blue, because every app of the family has its own color. Somebody who has chosen strong contrast in Windows gets his own colors.</summary>
     static class Look
     {
-        static Color Or(int grey, Color system) { return SystemInformation.HighContrast ? system : Color.FromArgb(grey, grey, grey); }
-        public static Color Row { get { return Or(210, SystemColors.Control); } }                 // behind the tabs
-        public static Color Bar { get { return Or(224, SystemColors.Control); } }                 // the tab in front, the search, the bottom
-        public static Color Line { get { return Or(148, SystemColors.ControlText); } }
-        public static Color Under { get { return Or(255, SystemColors.Control); } }               // a small button under the mouse
-        public static Color Soft { get { return Or(90, SystemColors.GrayText); } }                 // small explanations on the grey
-        public static Color Asleep { get { return Or(110, SystemColors.GrayText); } }             // the buttons of a window that is not in front
+        static Color Or(int color, Color system) { return SystemInformation.HighContrast ? system : Color.FromArgb(255, Color.FromArgb(color)); }
+        public static Color Row { get { return Or(0x8CC3EC, SystemColors.Control); } }            // the title bar
+        public static Color Behind { get { return Or(0x74B0DD, SystemColors.Control); } }         // a tab that is not in front
+        public static Color Hover { get { return Or(0xB0D8F5, SystemColors.Control); } }          // the same under the mouse, and the buttons
+        public static Color Ink { get { return Or(0x16242B, SystemColors.ControlText); } }        // the words on these blues
+        public static Color Asleep { get { return Or(0x46606E, SystemColors.GrayText); } }        // the buttons of a window that is not in front
+        public static Color Gold { get { return Or(0xF2B705, SystemColors.Highlight); } }         // marks the tab in front
+        public static Color Bar { get { return Or(0xE3EAE9, SystemColors.Control); } }            // the tab in front, the search, the bottom
+        public static Color Soft { get { return Or(0x4F6168, SystemColors.GrayText); } }          // small explanations there
+        public static Color Line { get { return Or(0xC6D2D1, SystemColors.ControlText); } }
+        public static Color Under { get { return Or(0xFFFFFF, SystemColors.Control); } }          // a small button under the mouse
 
-        /// <summary>The line at the bottom. Windows would paint its own light grey over the color.</summary>
+        /// <summary>The line at the bottom. Windows would paint its own grey over the color.</summary>
         public sealed class Bottom : ToolStripSystemRenderer
         {
             protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
             {
                 if (!(e.ToolStrip is StatusStrip)) { base.OnRenderToolStripBackground(e); return; }
                 e.Graphics.Clear(Bar);
-                using (var p = new Pen(Row)) e.Graphics.DrawLine(p, 0, 0, e.ToolStrip.Width, 0);
+                using (var p = new Pen(Line)) e.Graphics.DrawLine(p, 0, 0, e.ToolStrip.Width, 0);
             }
         }
     }
