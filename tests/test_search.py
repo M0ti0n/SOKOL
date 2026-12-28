@@ -1,5 +1,5 @@
 """The search: what it finds, in which order, while files change, and what it refuses. Run: python tests/test_search.py"""
-import json, os, random, sys, tempfile, threading, time, unittest
+import json, os, random, socket, sys, tempfile, threading, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helper import Sokol, ask, expected, free_port, remove, same, until, write
@@ -219,6 +219,35 @@ class Refusing(Base):
         until(lambda: len(self.find("nove", kind="cad")) == 50, 5)
         self.assertIsNone(s.p.poll())
 
+    def test_asked_while_it_starts(self):
+        """Windows that are open ask all the time, also in the moment when the port opens. (.NET's HttpListener on Linux ended the whole program then, in one of 25 starts.)"""
+        write(self.p("a.dwg"))
+        end = threading.Event()
+
+        def knock():
+            while not end.is_set():
+                try:
+                    with socket.create_connection(("127.0.0.1", self.port), 2) as c:
+                        c.sendall(b"POST /api/state HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                        c.settimeout(2)
+                        c.recv(100)
+                except OSError:
+                    pass
+        l = [threading.Thread(target=knock) for _ in range(3)]
+        [t.start() for t in l]
+        try:
+            for i in range(60 if os.name != "nt" else 10):
+                s = Sokol(self.d, "", port=self.port)
+                try:
+                    until(lambda: s.p.poll() is not None or self.ask("/api/state")[0] == 200, 20, "answers")
+                    time.sleep(0.05)
+                    self.assertIsNone(s.p.poll(), f"the program has ended, start {i + 1}")
+                finally:
+                    s.stop()
+        finally:
+            end.set()
+            [t.join() for t in l]
+
     def test_port_is_taken(self):
         import http.server
         write(self.p("a.dwg"))
@@ -235,7 +264,6 @@ class Refusing(Base):
 class Stuck(Base):
     def test_half_requests(self):
         """Another program sends 150 times the beginning of a request and then nothing. The others do not notice it."""
-        import socket
         write(self.p("a.dwg"))
         self.go()
         port, l = self.port, []

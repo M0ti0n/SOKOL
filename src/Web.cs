@@ -11,7 +11,8 @@ namespace Sokol;
 /// </summary>
 sealed class Web(Settings settings, Folder[] folders)
 {
-    const int MostAtOnce = 32, MostOpen = 1000, MostBody = 65536, MostSeconds = 10, MostEndings = 100;
+    const int MostAtOnce = 32, MostEndings = 100;
+    public const int MostOpen = 1000, MostBody = 65536, MostSeconds = 10;
     public const int MostItems = 1000;
 
     public readonly int Port = settings.Port;
@@ -21,6 +22,9 @@ sealed class Web(Settings settings, Folder[] folders)
 
     public void Run()
     {
+#if LINUX
+        if (!OperatingSystem.IsWindows()) { LinuxWeb.Run(this); return; }
+#endif
         double wait = 5;
         while (!App.Stopping.IsCancellationRequested)
         {
@@ -86,16 +90,12 @@ sealed class Web(Settings settings, Folder[] folders)
             var r = c.Request;
             // Every request of a web page has this header, unless it only reads, and reading (GET) is refused. So a page on the internet cannot ask through somebody's browser.
             if (r.Headers["Origin"] != null) { await End(c, 403); return; }
-            if (!OperatingSystem.IsWindows() && !Linux.Near(r.RemoteEndPoint?.Address)) { await End(c, 403); return; }
             string path = r.Url?.AbsolutePath ?? "";
-            if (path is not ("/api/search" or "/api/state" or "/mcp")) { await End(c, 404); return; }
+            if (!Known(path)) { await End(c, 404); return; }
             if (r.HttpMethod != "POST") { c.Response.Headers["Allow"] = "POST"; await End(c, 405); return; }
             var body = await Read(r.InputStream, r.ContentLength64).WaitAsync(TimeSpan.FromSeconds(MostSeconds));
             if (body == null) { await End(c, 413); return; }
-            int code = 503;
-            byte[]? answer = null;
-            try { if (Interlocked.Increment(ref busy) <= MostAtOnce) (code, answer) = Answer(path, r, body); }
-            finally { Interlocked.Decrement(ref busy); }
+            var (code, answer) = Work(path, n => r.Headers[n], body);
             await End(c, code, answer);
         }
         catch (TimeoutException) { try { c.Response.Abort(); } catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException) { } }
@@ -104,9 +104,18 @@ sealed class Web(Settings settings, Folder[] folders)
         finally { Interlocked.Decrement(ref open); }
     }
 
-    (int, byte[]) Answer(string path, HttpListenerRequest r, byte[] body)
+    public static bool Known(string path) => path is "/api/search" or "/api/state" or "/mcp";
+
+    /// <summary>The answer to a request that has arrived whole. Only so many are at work at the same time.</summary>
+    public (int, byte[]?) Work(string path, Func<string, string?> headers, byte[] body)
     {
-        if (path == "/mcp") return new Mcp(this, r.Headers).Answer(body);
+        try { return Interlocked.Increment(ref busy) <= MostAtOnce ? Answer(path, headers, body) : (503, null); }
+        finally { Interlocked.Decrement(ref busy); }
+    }
+
+    (int, byte[]) Answer(string path, Func<string, string?> headers, byte[] body)
+    {
+        if (path == "/mcp") return new Mcp(this, headers).Answer(body);
         if (path == "/api/state") return (200, State());
         try
         {
@@ -116,7 +125,8 @@ sealed class Web(Settings settings, Folder[] folders)
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { return (400, "{\"error\":\"bad request\"}"u8.ToArray()); }
     }
 
-    static async Task<byte[]?> Read(Stream s, long length)
+    /// <summary>null: too long</summary>
+    public static async Task<byte[]?> Read(Stream s, long length)
     {
         var b = new byte[(length is >= 0 and <= MostBody ? length : MostBody) + 1];
         int n = await s.ReadAtLeastAsync(b, b.Length, false);

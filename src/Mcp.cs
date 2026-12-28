@@ -1,4 +1,3 @@
-using System.Collections.Specialized;
 using System.Text;
 using System.Text.Json;
 
@@ -8,7 +7,7 @@ namespace Sokol;
 /// The search for AI, by the Model Context Protocol. Two generations: 2026-07-28, where every request stands alone, and the ones before it, which begin with "initialize".
 /// One tool, only reading.
 /// </summary>
-sealed class Mcp(Web web, NameValueCollection headers)
+sealed class Mcp(Web web, Func<string, string?> headers)
 {
     const string Now = "2026-07-28";
     static readonly string[] Before = ["2025-11-25", "2025-06-18", "2025-03-26"];
@@ -47,12 +46,12 @@ sealed class Mcp(Web web, NameValueCollection headers)
     /// <summary>Since 2026-07-28 the headers have to say the same as the body.</summary>
     void Check(string method, JsonElement p, string? asked)
     {
-        string? version = headers["MCP-Protocol-Version"];
+        string? version = headers("MCP-Protocol-Version");
         if (version == null || version != asked) throw new Bad(400, -32020, "Header mismatch: MCP-Protocol-Version is not the same as in the body");
         if (asked != Now) throw new Bad(400, -32022, "Unsupported protocol version");
-        if (headers["Mcp-Method"] != method) throw new Bad(400, -32020, "Header mismatch: Mcp-Method is not the same as in the body");
+        if (headers("Mcp-Method") != method) throw new Bad(400, -32020, "Header mismatch: Mcp-Method is not the same as in the body");
         if (method != "tools/call") return;
-        string? name = headers["Mcp-Name"];
+        string? name = headers("Mcp-Name");
         if (name != null && name.StartsWith("=?base64?") && name.EndsWith("?=") && name.Length >= 11)
             try { name = Encoding.UTF8.GetString(Convert.FromBase64String(name[9..^2])); } catch (FormatException) { name = null; }
         if (name == null || !p.TryGetProperty("name", out var n) || n.GetString() != name) throw new Bad(400, -32020, "Header mismatch: Mcp-Name is not the same as in the body");
@@ -84,7 +83,7 @@ sealed class Mcp(Web web, NameValueCollection headers)
         w.WriteStartArray("supported");
         w.WriteStringValue(Now);
         w.WriteEndArray();
-        w.WriteString("requested", headers["MCP-Protocol-Version"]);
+        w.WriteString("requested", headers("MCP-Protocol-Version"));
         w.WriteEndObject();
     }
 

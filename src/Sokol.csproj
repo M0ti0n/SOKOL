@@ -21,6 +21,14 @@
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
+  <!-- Windows itself holds the port there (http.sys). The same class of .NET is not good enough on Linux (LinuxWeb.cs says why), so that one program has Kestrel, which also comes with .NET. -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-x64' or ('$(RuntimeIdentifier)' == '' and '$(OS)' != 'Windows_NT')">
+    <DefineConstants>$(DefineConstants);LINUX</DefineConstants>
+    <ForLinux>true</ForLinux>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(ForLinux)' == 'true'">
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
   <!-- The file for the server (win-x64 or linux-x64): one program with .NET inside. The .NET version is pinned here, the SDK in global.json. -->
   <PropertyGroup Condition="'$(RuntimeIdentifier)' != ''">
     <RuntimeFrameworkVersion>10.0.16</RuntimeFrameworkVersion>

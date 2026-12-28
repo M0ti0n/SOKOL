@@ -22,6 +22,7 @@ A small service for a Windows or Linux server that knows which drawing files exi
 | `src/Settings.cs` | settings, and the encrypted key |
 | `src/Service.cs` | the Windows service, seen from inside and from outside; Event Log |
 | `src/Linux.cs` | what is different on Linux: systemd, the account, rights, the firewall |
+| `src/LinuxWeb.cs` | the port for the search on Linux (Kestrel) |
 | `src/Setup.cs` | the commands `setup`, `status`, `check`, `uninstall` |
 | `pc/` | the window for the computers: C# with Windows Forms on .NET Framework 4.8. `Ui.cs` letters, pictures and controls, `Popup.cs` menus and small windows, `List.cs` the list, `Tabs.cs` and `Frame.cs` the title bar |
 | `pc/fonts/` | Barlow, under the SIL Open Font License (`OFL.txt`), made smaller |
