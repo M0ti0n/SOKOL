@@ -65,6 +65,13 @@ namespace Sokol.Pc
             if (Native.Show != -1) SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0, 0x37);        // Windows asks again how much room the title needs
         }
 
+        /// <summary>.NET adds a title when it brings back a minimized or maximized window, and the window would grow every time. This one has none.</summary>
+        protected override Size SizeFromClientSize(Size inside)
+        {
+            var s = base.SizeFromClientSize(inside);
+            return Native.Show == -1 ? s : new Size(s.Width, s.Height - GetSystemMetrics(4) - GetSystemMetrics(33) - GetSystemMetrics(92));
+        }
+
         static Point At(IntPtr l) { long x = l.ToInt64(); return new Point((short)(x & 0xFFFF), (short)((x >> 16) & 0xFFFF)); }
 
         protected override void WndProc(ref Message m)
