@@ -87,19 +87,11 @@ namespace Sokol.Pc
 
         public CalmList() { DoubleBuffered = true; }
 
-        public Func<int> LeastFirst;
-
         /// <summary>A person has given this column another width. The ordinary event also comes when the program or Windows does it.</summary>
         public event Action<int> Pulled;
 
         protected override void WndProc(ref Message m)
         {
-            // A person pulls the first column: below its smallest width it does not follow the mouse any more. HDN_ITEMCHANGING, with the answer "no".
-            if (m.Msg == 0x4E && LeastFirst != null && Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size) == -320 && Marshal.ReadInt32(m.LParam, 3 * IntPtr.Size) == 0)
-            {
-                var item = Marshal.ReadIntPtr(m.LParam, 3 * IntPtr.Size + 8);
-                if (item != IntPtr.Zero && (Marshal.ReadInt32(item) & 1) != 0 && Marshal.ReadInt32(item, 4) < LeastFirst()) { m.Result = (IntPtr)1; return; }
-            }
             // Windows passes this on from the row of titles, whose window is then named in the message.
             if (m.Msg == 0x7B && m.WParam != IntPtr.Zero && m.WParam != Handle && TitleMenu != null) { TitleMenu(Cursor.Position); return; }
             int note = m.Msg == 0x4E ? Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size) : 0, column = note == -327 || note == -325 ? Marshal.ReadInt32(m.LParam, 3 * IntPtr.Size) : -1;
@@ -238,7 +230,6 @@ namespace Sokol.Pc
             list.DoubleClick += (s, e) => Open();
             list.ColumnClick += (s, e) => SortBy((Column)list.Columns[e.Column].Tag);
             list.ClientSizeChanged += (s, e) => Fit();
-            list.LeastFirst = () => fitting ? 0 : LeastName;
             list.Pulled += n => { if (n >= list.Columns.Count) return; var h = list.Columns[n]; if (n == 0 && h.Width < LeastName) h.Width = LeastName; wanted[(Column)h.Tag] = h.Width; };
             list.ColumnReordered += (s, e) => BeginInvoke((Action)(() => memory["stolpci"] = GetColumns()));     // afterwards: now the old places still hold
             list.KeyDown += ListKey;
