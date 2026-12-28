@@ -234,7 +234,7 @@ namespace Sokol.Pc
             list.ColumnClick += (s, e) => SortBy((Column)list.Columns[e.Column].Tag);
             list.ClientSizeChanged += (s, e) => Fit();
             list.LeastFirst = () => fitting ? 0 : LeastName;
-            list.ColumnWidthChanged += (s, e) => { if (!fitting && e.ColumnIndex < list.Columns.Count) wanted[(Column)list.Columns[e.ColumnIndex].Tag] = list.Columns[e.ColumnIndex].Width; };
+            list.Pulled += n => { if (n >= list.Columns.Count) return; var h = list.Columns[n]; if (n == 0 && h.Width < LeastName) h.Width = LeastName; wanted[(Column)h.Tag] = h.Width; };
             list.ColumnReordered += (s, e) => BeginInvoke((Action)(() => memory["stolpci"] = GetColumns()));     // afterwards: now the old places still hold
             list.KeyDown += ListKey;
             box.KeyDown += BoxKey;
