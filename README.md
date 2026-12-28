@@ -22,7 +22,8 @@ A small Windows service that knows which drawing files exist on a server and tel
 | `src/Settings.cs` | settings, and the encrypted key |
 | `src/Service.cs` | the Windows service, seen from inside and from outside; Event Log |
 | `src/Setup.cs` | the commands `setup`, `status`, `check`, `uninstall` |
-| `pc/` | the window for the computers: C# with Windows Forms on .NET Framework 4.8 |
+| `pc/` | the window for the computers: C# with Windows Forms on .NET Framework 4.8. `Ui.cs` letters, pictures and controls, `Popup.cs` menus and small windows, `List.cs` the list, `Tabs.cs` and `Frame.cs` the title bar |
+| `pc/fonts/` | Barlow, under the SIL Open Font License (`OFL.txt`), made smaller |
 
 The service uses .NET 10 and no packages. The result is one `sokol.exe` for 64-bit Windows Server 2016 or newer, with .NET inside.
 

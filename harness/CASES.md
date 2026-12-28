@@ -42,6 +42,7 @@ Every function of SOKOL has cases for the **intended use** and for **beginners a
 |---|---|---|
 | words, numbers, `!`, `"..."`, `*` | `h_server.Finding.test_searches` (who = usual in `searches.json`) | `h_server.Finding.test_searches` (who = novice), `h_window.Novice.test_strange_words`, M04 |
 | results while typing | `h_server.Finding.test_typed_letter_by_letter` | `h_window.Novice.test_impatient` |
+| endings that are not shown | `h_window.Usual.test_hides_a_kind`, `h_ui.Layout.test_hidden_files_at_the_bottom`, part `ordinary` (`test_pc.py`, `test_search.py`) | `h_window.Novice.test_hides_too_much`, M05 |
 | kinds of files | `h_window.Usual.test_kinds` | `h_monkey.Monkey.test_random_person` |
 
 ## The window
@@ -75,7 +76,7 @@ Every function of SOKOL has cases for the **intended use** and for **beginners a
 |---|---|
 | nothing outside the window, nothing over something else, every text fits, at seven sizes | `h_ui.Layout.test_every_size` |
 | the window cannot be made too small | `h_ui.Layout.test_smaller_than_allowed` |
-| box, kinds and button stay where they are while the size changes | `h_ui.Layout.test_the_top_row_stays_in_place` |
+| box and kinds stay where they are while the size changes; in a narrow window one button | `h_ui.Layout.test_the_top_row_stays_in_place` |
 | every message in the window, in the smallest and the usual size | `h_ui.Layout.test_every_state` |
 | all kinds and all column titles with their arrows | `h_ui.Layout.test_kinds_and_titles` |
 | menus, also in the corner of the screen | `h_ui.Layout.test_menus` |

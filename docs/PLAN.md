@@ -31,8 +31,11 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | **Decided by the owner:** SOKOL replaces "Everything" for the files on the server | search over all files, a window, open in the usual program. No page for tablets: SOVA and DETEL do that and can ask SOKOL |
 | No sign-in for the search | as with "Everything" now, everybody in the network can see the names. The setup says so before it asks for folders. Folders that not everybody may see must not be chosen. |
 | The window is a program, not a web page | a web page may not open a file from the network in AutoCAD |
-| The window uses .NET Framework 4.8 | it is a part of Windows 10 and 11: one file below 1 MB, nothing to install |
+| The window uses .NET Framework 4.8 | it is a part of Windows 10 and 11: one file below 1 MB, nothing to install. The letters are inside it (230 kB). |
 | **Decided by the owner:** the window has tabs, each with its own search | with the keys of a browser. Only the tab in front asks the server, so many tabs cost the server nothing; a tab is refreshed when it comes to the front. The columns are the same in all tabs, the order is not. |
+| **Decided by the owner:** the window looks like the other apps of the family | letters (Barlow), line pictures, round corners, white sheet on a grey-green floor, one dark blue main button; approved as a mockup. The controls are still those of Windows, only drawn by the window, so keyboard and screen readers work. Rows are 26 pixels high, because in a search the number of files in sight matters more. |
+| **Decided by the owner:** the falcon is 36 pixels high | the same in all apps of the family |
+| **Decided by the owner:** files with chosen endings are not shown | backup copies and temporary files at first. The choice belongs to the person and stays on the computer; the server only leaves them out and counts them. The number is always shown, so that no file seems to be missing. Drawings can be hidden only in the settings, not with one click. SOVA is not touched by it. |
 | **Decided by the owner:** the tabs lie in the title bar, which is light sky blue (`#8CC3EC`) with dark words and a gold line on the tab in front | the list gets the row that the title had. The name of the server is still in the taskbar. For Windows it stays an ordinary window: moving, snapping, double click, its menu. Each app of the family has its own color at the top; white words would be hard to read on this one. |
 | Several tabs come back after the next start, a single one begins empty | who has many searches open wants them back; who only searches once expects an empty box |
 | At most 50 tabs | a mistake at the keyboard should not open thousands |
@@ -73,7 +76,7 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | 13 | after every single test of `test_list.py`, and in `test_service.py` |
 | 14 | `measure.py` |
 | search, MCP | `test_search.py` |
-| the window | `test_pc.py`: typing, opening over a share, server away, a program is asked about, tabs |
+| the window | `test_pc.py`: typing, opening over a share, server away, questions, tabs, hidden files |
 
 **Not tested, because a GitHub runner cannot do it: a restart of the whole server.** The start type, the account and the start without SOVA and without the folder are tested; the restart itself is in the
 checklist in `NAVODILA.md`. Also not tested: Windows Server 2016 and 2019, Server Core, a server in a domain, the window on Windows 10 and 11 (only on Windows Server with a desktop), several screens with different scaling, a real AI at `/mcp`, a real volume with deduplication (only a file with such a tag), and a real SOVA.
@@ -83,6 +86,7 @@ checklist in `NAVODILA.md`. Also not tested: Windows Server 2016 and 2019, Serve
 - Several numbers at once (`1606-10-02, 1607-10-02`, or cells copied from Excel) as "one or the other". Now all words must be in the name, and the window advises one tab for each number.
 - Small writing mistakes (`nosilci` for `nosilec`, y and z changed). Now nothing is found, and the window advises only the beginning of the word.
 - Which version of Windows Server it is.
+- **An app for Linux** with the same look (wished by the owner, after the one for Windows). Which Linux, and how the shared folder is mounted there, is not known yet.
 - **Files on the computer itself** as a separate choice in the window (wished by the owner, for later).
 - KOS, GNEZDO, DETEL and SOVA can ask SOKOL (`docs/SEARCH.md`); their part is in their own repositories.
 - Tray icon and a key that opens the window from everywhere, as in "Everything".

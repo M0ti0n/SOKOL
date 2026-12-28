@@ -9,7 +9,7 @@ The owner can give this to any agent, just as it is:
 ```
 Test the app SOKOL. The repository is https://github.com/M0ti0n/SOKOL
 Read harness/AGENT.md first and follow it from beginning to end.
-Test the published version v0.2.1. Only test and report; do not change SOKOL, do not weaken the test cases, and do not publish a release.
+Test the published version v0.3.0. Only test and report; do not change SOKOL, do not weaken the test cases, and do not publish a release.
 At the end give me REPORT.md, written as harness/REPORT_TEMPLATE.md says, and a short summary in simple words.
 ```
 
@@ -49,10 +49,12 @@ Do not report these as problems. If one confuses a beginner, it may go under "Su
 - `Delete`, `F2` and `Ctrl+X` do nothing in the window except show a hint.
 - The programs are not signed, so Windows warns when a downloaded one is started by a double click.
 - `uninstall` from the installed copy leaves one temporary file until the next restart.
+- Backup copies (`.bak`, `.sv$`) and temporary files (`.tmp`, `.ac$`, `.dwl`, `.dwl2`) are not shown in the window, only counted at the bottom, until somebody clicks *Pokaži* or changes the settings. Other apps and AI still get them.
 - The title "SOKOL – address" is not written in the window, only in the taskbar: the tabs lie in its place.
 - Which columns are shown is the same in all tabs. Only the order is separate.
 - With one tab the window begins empty after a new start; with several tabs all come back. The last tab cannot be closed, only emptied. There are at most 50.
-- The words in the search box and in the choice of kinds have their own size and do not grow with bigger letters of Windows. Scaling of the screen does change them.
+- The window has its own letters (Barlow) and draws its buttons, menus and questions itself, in the style of the other apps of the family. Everything grows with bigger letters of Windows and with the scaling of the screen.
+- Up to version 0.2.0 the window looked different; this harness fits only 0.3.0 and newer.
 - SOVA in the harness is an imitation. The part of SOKOL in the real SOVA may not exist yet.
 
 ## 4. Running the automatic part
@@ -72,13 +74,13 @@ python harness/run.py --list
 It shows all parts and cases. First only the self-check (1 minute):
 
 ```powershell
-python harness/run.py --test-computer --release v0.2.1 --parts self
+python harness/run.py --test-computer --release v0.3.0 --parts self
 ```
 
 At the end: `'PASS': 4, 'FAIL': 0`. **If not, stop here**: until the reason is known, nothing that the harness says about the window can be believed. Then everything (about an hour):
 
 ```powershell
-python harness/run.py --test-computer --release v0.2.1
+python harness/run.py --test-computer --release v0.3.0
 ```
 
 At the end it shows where `report.md` and the folder `pictures` are.
@@ -90,7 +92,7 @@ A program for drawings on this computer may open many times: the random person a
 Needs the right to start workflows in the repository. Start the workflow **`harness`** (not `build`): on the page *Actions*, or
 
 ```
-gh workflow run harness.yml -f release=v0.2.1
+gh workflow run harness.yml -f release=v0.3.0
 ```
 
 It runs on Windows Server 2022 and 2025 and publishes nothing. A red result means "a case failed", which is what you are here to find. The report is in the summary of the run, in the log, and with the pictures in the artifact `harness-windows-2022` / `-2025`.
@@ -147,9 +149,9 @@ Several failed cases with the same reason are **one** problem. Before you report
 | **S3** | works, but a person gets stuck or misunderstands | a message does not say what to do |
 | **S4** | looks bad or is inconvenient | a text is cut off in the smallest window |
 
-### What was repaired in 0.2.1
+### What was repaired after 0.2.0
 
-The whole harness was run on 0.2.0 on both Windows Servers of GitHub: every case passed, and looking closely still found the points below. They are repaired in 0.2.1, and the cases now check them. If one fails, say in the report that the repair does not work.
+The whole harness was run on 0.2.0 on both Windows Servers of GitHub: every case passed, and looking closely still found the points below. They are repaired in 0.3.0 (there was no published 0.2.1), and the cases now check them. If one fails, say in the report that the repair does not work.
 
 | Case | What was wrong in 0.2.0 |
 |---|---|
@@ -197,13 +199,13 @@ Good: found in at most two tries. For every empty result: does the window tell w
 
 ### M05 The window as a beginner
 
-Start `sokol-iskanje.exe` for the first time with only the file and the address on a note. Use the mouse only. Then the keyboard only. Open, move and close tabs. Pull and hide columns until it looks wrong, and get back. Close and start again.
-Good: nobody needs the guide for searching and opening; *Ponastavi stolpce* is found.
+Start `sokol-iskanje.exe` for the first time with only the file and the address on a note. Use the mouse only. Then the keyboard only. Open, move and close tabs. Pull and hide columns until it looks wrong, and get back. Find the settings (under the falcon), hide `.xlsx` files, and get them back. Close and start again.
+Good: nobody needs the guide for searching and opening; *Ponastavi stolpce* and the settings are found; nobody thinks that a hidden file was deleted.
 
 ### M06 Saving from real programs
 
 With what is installed (Word, Excel, AutoCAD, GstarCAD, a PDF printer): save a new file into the shared folder, save it again, save it under another name, leave it open for five minutes, close it. Look for it in the window each time.
-Good: found after at most 5 seconds, once, with the right date; no temporary files (`.dwl`, `.bak` files are ordinary files, `~$…` must not show); the program that saves never complains that the file is in use. An antivirus is switched on.
+Good: found after at most 5 seconds, once, with the right date; no temporary files: `~$…` is not on the list, `.dwl` and `.bak` are only counted under *Skritih*; the program that saves never complains that the file is in use. An antivirus is switched on.
 
 ### M07 Opening drawings
 
@@ -251,11 +253,11 @@ Look at every PNG in `pictures`, and at the window itself in the missions. The h
 - Text: whole, not under or over a button, not beyond the edge, not cut in its height (č, š, ž, g, p). A long file name ends with dots inside its column.
 - Buttons and boxes: in one line, the same height and distance, in the same place at every size of the window.
 - Tabs: titles in the middle of their height, × not over the words, the tab in front clear at first sight, + and the arrow not touching the tabs or the buttons of the window.
-- Colors: light blue at the top, darker blue tabs, a gold line on the tab in front, very light grey-green around the search. No forgotten grey or white areas between them, also in the settings.
+- Colors: light blue at the top, darker blue tabs, a gold line on the tab in front, white around the search, very light grey-green around the list. No forgotten grey areas between them, also in the settings.
 - At the bottom: both texts readable, not run into each other.
 - Titles of columns: whole, with the arrow beside and not over the letters.
-- Icons: right for the kind of file, not cut off.
-- Menus and questions: whole on the screen, every line readable, the usual button marked.
+- Signs in front of the names (DWG, PDF …): right for the kind of file, letters in the middle, not cut off. The falcon at the top left: sharp, 36 pixels at 100 %.
+- Menus and questions: whole on the screen, every line readable, nothing cut off at the right, the button that Enter presses marked with gold (in a question that is *Ne*).
 - Slovenian: correct, always "ti", the same word for the same thing everywhere.
 - Would the beginner know what to do now?
 

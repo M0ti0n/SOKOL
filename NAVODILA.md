@@ -144,7 +144,7 @@ Na koncu piše **Nameščeno** in pod tem je stanje.
 Pokaže se na primer:
 
 ```
-SOKOL 0.2.1 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
+SOKOL 0.3.0 teče od 26. 12. 2026 ob 9:12:21 (pred 5 min)
 Iskanje dela. Naslov za okno SOKOL: STREZNIK
 
 D:\Narocila  (kratko ime: narocila)
@@ -182,7 +182,19 @@ Samo tipkaj. Brez besed pokaže datoteke, ki so bile zadnje spremenjene.
 | `*.xlsx` | vse z imenom, ki se tako konča |
 | `\\STREZNIK\Narocila\2026\…` | prilepljena cela pot, na primer iz pošte: točno to datoteko ali mapo |
 
-Z izbirnikom desno omejiš iskanje na mape, DWG, STEP, PDF in drugo. 
+Z gumbi desno od polja omejiš iskanje na mape, DWG in DXF, STEP, PDF, slike ali dokumente. V ozkem oknu je tam en sam gumb, ki odpre seznam.
+
+### Skrite datoteke
+
+Nekaterih datotek v oknu običajno nočeš videti. Na začetku so skrite varnostne kopije (`.bak`, `.sv$`) in začasne datoteke (`.tmp`, `.ac$`, `.dwl`, `.dwl2`). Okno jih ne izbriše, samo ne pokaže jih. Koliko jih je, piše spodaj: *Skritih: 3*.
+
+| Kaj | Kako |
+|---|---|
+| pokaži skrite za to iskanje | spodaj klikni *Pokaži*. Ko vpišeš nekaj drugega, so spet skrite |
+| skrij še eno vrsto datotek | desni klik na tako datoteko, *Ne pokaži več datotek .…*. Pri risbah (DWG, DXF, STEP, PDF) tega ni, da jih kdo ne skrije pomotoma |
+| izberi, kaj je skrito | klikni sokola levo zgoraj, *Nastavitve…*, *Skrite datoteke* |
+
+To velja samo za tvoj računalnik. Vsak si izbere svoje.
 
 ### Zavihki
 
@@ -198,7 +210,7 @@ Vsako iskanje ima lahko svoj zavihek, kot v brskalniku. Zavihek si zapomni besed
 | premakni zavihek | primi ga z miško in ga povleci levo ali desno |
 | ni prostora za vse zavihke | klikni puščico **⌄** desno od **+**: pokaže vse |
 
-Zavihki so čisto na vrhu, v naslovni vrstici. Okno premakneš tako, da ga primeš za prazen prostor desno od zavihkov. Dvojni klik tja okno poveča čez ves zaslon ali ga vrne.
+Zavihki so čisto na vrhu, v naslovni vrstici. Sokol levo od njih odpre meni z nastavitvami (tudi s tipko F10). Okno premakneš tako, da ga primeš za prazen prostor desno od zavihkov. Dvojni klik tja okno poveča čez ves zaslon ali ga vrne.
 
 Če je odprtih več zavihkov, so po naslednjem zagonu okna spet tam. Če je odprt samo eden, se okno začne s praznim iskanjem.
 
@@ -308,7 +320,8 @@ V oknu na računalniku:
 
 | Sporočilo | Kaj narediš |
 |---|---|
-| SOKOL na naslovu … ne odgovarja | Preveri omrežje in naslov v *Nastavitvah*. Na strežniku poglej `status`. Okno poskuša naprej samo. |
+| SOKOL ne odgovarja | Preveri omrežje in naslov v nastavitvah (gumb *Nastavitve…* v oknu). Na strežniku poglej `status`. Okno poskuša naprej samo. |
+| Vse najdeno je skrito | Datoteke so, a jih ne kažeš. Spodaj klikni *Pokaži*. |
 | Na tem naslovu odgovarja nekaj, kar ni SOKOL | Naslov ali številka za dvopičjem nista prava. |
 | Tega ne morem odpreti | Poskusi isto mapo odpreti v Raziskovalcu. Če ne gre niti tam, nimaš pravice ali povezave. Če gre, je pot do mape v SOKOLU napačna: na strežniku zaženi `setup`. |
 | Strežnik ne ve, kako se ta mapa odpre | Na strežniku zaženi `setup` in vpiši pot do mape na drugih računalnikih. |

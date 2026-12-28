@@ -1,6 +1,20 @@
 # Changes
 
-## 0.2.1 (not released yet)
+## 0.3.0 (not released yet)
+
+The window has the look of the other apps of the family (KOS, GNEZDO, SOVA, DETEL):
+
+- The same letters (Barlow, inside the program), line pictures, round corners and colors. The sky blue at the top stays. The falcon is 36 pixels high; under it is the menu with the settings and the version.
+- Questions, messages, settings and menus have the same look. In a question Enter alone means "Ne".
+- The kinds of files are buttons beside the search box, one click each. In a narrow window they are one button with a menu.
+- Colored signs (DWG, PDF, STEP …) instead of the icons of Windows. A long path loses its beginning, not its end.
+- Everything in the window grows with bigger letters of Windows.
+
+New: files that nobody wants to see are not shown.
+
+- At first these are backup copies (`.bak`, `.sv$`) and temporary files (`.tmp`, `.ac$`, `.dwl`, `.dwl2`). Everybody can change that for the own computer, in the settings or with a right click on such a file.
+- The line at the bottom says how many are hidden, and one click shows them. Nothing is deleted, and SOVA, other apps and AI get the same as before.
+- For other apps: `hide` and `hidden` in `/api/search` (`docs/SEARCH.md`). The new window also works with an older server, and an older window with the new server.
 
 What the test of 0.2.0 found. All 169 automatic tests had passed; these came from looking closely.
 
