@@ -272,6 +272,9 @@ class Pc(unittest.TestCase):
         # "Mapa" is dragged in front of "Ime"
         x, y = titles()
         self.mouse(x + 500, y, to=x + 20)
+        time.sleep(1)
+        picture(self.main(), "po-premiku")
+        print("    after the move:", self.remembered(), self.widths(), [(kind(h), text(h)) for h in windows(self.p.pid)])
         until(lambda: self.remembered()[0] == ["mapa", "ime", "spremenjeno", "vrsta"], 5, "moved")
         self.type("n26-0003")
         until(lambda: self.rows() == 16, 5)
