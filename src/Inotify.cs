@@ -5,8 +5,8 @@ namespace Sokol;
 
 /// <summary>
 /// Watches the folders of one list on Linux. Linux watches every folder separately. Here a folder is watched from the moment it is read, just before that,
-/// and a notice belongs to the folder itself, not to a path: so nothing is lost when folders are made, moved and renamed quickly.
-/// (FileSystemWatcher of .NET 10 loses folders that are renamed right after they were made; test_random_work found it.)
+/// and a notice belongs to the folder itself, not to a path: so nothing should be lost when folders are made, moved and renamed quickly.
+/// (With FileSystemWatcher of .NET 10 a folder was now and then not watched any more after quick moving and renaming: test_random_work failed in 2 of 70 runs, with this in none of 69.)
 /// </summary>
 sealed unsafe partial class Inotify : IDisposable
 {
