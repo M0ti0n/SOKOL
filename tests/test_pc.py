@@ -321,6 +321,8 @@ class Pc(unittest.TestCase):
                 self.assertLessEqual(sum(self.widths()), room())
                 self.assertEqual(self.widths()[2:], [90, 140])
                 self.assertGreater(self.widths()[0], 150)
+                if wide >= 800:
+                    self.assertEqual(self.widths()[0], 340)               # first the folder gives room
         u.SetWindowPos(self.main(), None, 0, 0, 1020, 500, 4)
         time.sleep(0.5)
         if room() >= 990:

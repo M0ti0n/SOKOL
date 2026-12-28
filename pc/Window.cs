@@ -89,6 +89,9 @@ namespace Sokol.Pc
 
         public Func<int> LeastFirst;
 
+        /// <summary>A person has given this column another width. The ordinary event also comes when the program or Windows does it.</summary>
+        public event Action<int> Pulled;
+
         protected override void WndProc(ref Message m)
         {
             // A person pulls the first column: below its smallest width it does not follow the mouse any more. HDN_ITEMCHANGING, with the answer "no".
@@ -99,7 +102,9 @@ namespace Sokol.Pc
             }
             // Windows passes this on from the row of titles, whose window is then named in the message.
             if (m.Msg == 0x7B && m.WParam != IntPtr.Zero && m.WParam != Handle && TitleMenu != null) { TitleMenu(Cursor.Position); return; }
+            int note = m.Msg == 0x4E ? Marshal.ReadInt32(m.LParam, 2 * IntPtr.Size) : 0, column = note == -327 || note == -325 ? Marshal.ReadInt32(m.LParam, 3 * IntPtr.Size) : -1;
             base.WndProc(ref m);
+            if (column >= 0 && Pulled != null) BeginInvoke((Action)(() => Pulled(column)));          // afterwards: now the old width still holds. Pulled with the mouse, or a double click between two titles
         }
     }
 
@@ -253,6 +258,7 @@ namespace Sokol.Pc
             {
                 Native.Hint(box, "Ime, številka risbe ali naročila");
                 Native.Name(box, box.AccessibleName);
+                Fit();
                 RememberedTabs();
                 if (memory["streznik"].Length == 0) AskServer(); else Connect(memory["streznik"]);
                 box.Focus();
@@ -616,7 +622,7 @@ namespace Sokol.Pc
         /// <summary>In a narrow window first the folder and then the name give room, so that size and date stay in sight. In a wide one they are as before.</summary>
         void Fit()
         {
-            if (fitting || list.Columns.Count == 0 || WindowState == FormWindowState.Minimized) return;
+            if (fitting || list.Columns.Count == 0 || !Visible || WindowState == FormWindowState.Minimized) return;
             int over = -list.ClientSize.Width;
             foreach (ColumnHeader h in list.Columns) over += wanted[(Column)h.Tag];
             fitting = true;
