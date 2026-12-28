@@ -1,5 +1,7 @@
 # The agreement between SOKOL and SOVA, version 1
 
+> **Not used any more (28. 12. 2026).** SOVA asks SOKOL with `POST /api/search` ([SEARCH.md](SEARCH.md)), as DETEL does. SOKOL can still send the list, but the page offers it only where it had been set up before.
+
 SOKOL runs on the Windows server where the drawings are and knows which files exist. SOVA keeps the list and searches it. This document is complete: SOVA's part can be built from it
 alone. `tests/sova.py` is a small working example of SOVA's side, and SOKOL is tested against it.
 

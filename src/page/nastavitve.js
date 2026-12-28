@@ -15,8 +15,8 @@ async function admin(what, more) {
 }
 
 const field = (title, input, small) => h("label.field", null, h("span", null, title), input, small && h("small", null, small));
-const command = c => h("div.cmd", null, h("code", null, c), h("button.knob", { onclick: () => copy(c, "Ukaz je kopiran.") }, pic("copy"), "Kopiraj"));
-function page(...parts) { $("settings").replaceChildren(h("div.in_", null, ...parts)); }
+const command = (c, said = "Ukaz je kopiran.") => h("div.cmd", null, h("code", null, c), h("button.knob", { onclick: () => copy(c, said) }, pic("copy"), "Kopiraj"));
+function page(...parts) { $("settings").replaceChildren(h("div.in_", null, parts)); }
 function closeSettings() { clearTimeout(statusEnds); }
 
 async function openSettings(why) {
@@ -89,8 +89,8 @@ function showSettings() {
     const known = told.folders.find(x => x.path === f.path), box = h("div.fold"), st = h("div");
     box.dataset.path = f.path;
     box.append(h("div.t", null, pic("dir", ""), h("b", null, f.path), h("button.knob.quiet", { "aria-label": "Odstrani mapo " + f.path, onclick: () => { d.folders.splice(i, 1); listFolders(); dirty(); } }, "Odstrani")), st,
-      h("div", d.url.trim() ? { className: "two" } : null, field("Pot do te mape na drugih računalnikih", input(f, "share", { placeholder: "\\\\192.168.1.20\\Narocila" }), "Kako jo odpreš v Raziskovalcu. Brez nje se datoteke najdejo, ne dajo pa se odpreti."),
-        d.url.trim() ? field("Kratko ime za SOVO", input(f, "name", { placeholder: "samo" }), "Isto ime potrebuje skrbnik v SOVI.") : null));
+      h("div.two", null, field("Pot do te mape na drugih računalnikih", input(f, "share", { placeholder: "\\\\192.168.1.20\\Narocila" }), "Kako jo odpreš v Raziskovalcu. Brez nje se datoteke najdejo, ne dajo pa se odpreti."),
+        field("Kratko ime za druge programe", input(f, "name", { placeholder: "določi se samo" }), "Po njem mapo poznata SOVA in DETEL. Če ga spremeniš, ga popravi tudi tam.")));
     st.className = "state"; paintState(box, st, known ? told.status.folders.find(x => x.path === f.path) : null, known);
     return box;
   }), ...(d.folders.length ? [] : [h("div.fold", null, h("p", null, "Mapa še ni izbrana."))]));
@@ -104,13 +104,14 @@ function showSettings() {
     },
   }, pic("again"), "Preizkusi povezavo");
   const url = input(d, "url", { placeholder: "http://192.168.1.10:8095", type: "url" });
-  url.addEventListener("change", listFolders);
 
   page(
     h("div.headline", null, h("h1", null, "Nastavitve strežnika"), h("span.gap"), h("button.knob", { onclick: () => location.hash = "" }, pic("back"), "Na iskanje"), h("button.knob", { onclick: leave }, pic("out"), "Odjava")),
     h("section.card", null, h("h2", null, pic("folder"), "Mape za iskanje"), h("p.warn", null, "Vsak v omrežju vidi imena vseh datotek v teh mapah, tudi brez prijave. Izberi samo mape, ki jih smejo videti vsi."), folders,
       h("button.knob.main", { onclick: () => chooser(d, () => { listFolders(); dirty(); }) }, pic("plus"), "Dodaj mapo")),
-    h("section.card", null, h("h2", null, pic("link"), "SOVA"), h("p", null, "SOKOL ji sproti sporoča imena risb. Če SOVE nimaš, pusti prazno."),
+    h("section.card", null, h("h2", null, pic("link"), "Drugi programi"), h("p", null, "SOVA, DETEL in drugi programi iščejo s SOKOLOM na tem naslovu. Vpiši ga v njihovih nastavitvah. Ključa ne potrebujejo."), command(told.address, "Naslov je kopiran.")),
+    // The way in docs/PROTOCOL.md. SOVA asks by itself now, so this is shown only where somebody has it already.
+    told.url && h("section.card", null, h("h2", null, pic("link"), "Pošiljanje seznama SOVI"), h("p", null, "SOKOL ji sproti sporoča imena risb. SOVA tega ne potrebuje več; če naslov pobrišeš, se pošiljanje konča."),
       h("div.two", null, field("Naslov SOVE", url), field("Ključ iz SOVE", input(d, "key", { type: "password", autocomplete: "off", placeholder: told.key ? "ključ je shranjen" : "sova_…" }), told.key ? "Pusti prazno, če se ni spremenil." : "Naredi ga skrbnik v SOVI."),
         field("Slike in PDF samo iz map z imenom", input(d, "inside"), "Več imen loči z vejico. Velja samo za SOVO; iskanje pokaže vse.")), test, tryIt),
     h("section.card", null, h("h2", null, pic("moon"), "Nočni pregled"), h("p", null, "Enkrat na dan SOKOL primerja ves seznam z diskom. Izberi uro, ko strežnik ne dela veliko."), h("div", { style: "max-width:150px" }, field("Ura", input(d, "night", { type: "time", required: true })))),

@@ -5,6 +5,8 @@ times. There is no request that opens, sends or changes a file.
 
 There is **no key and no sign-in**: whoever is in the company network may ask, as with a shared folder. Only addresses of a local network get an answer. The password on the page is only for the settings of the server; no other app needs it, and there is no key for other apps to change them.
 
+**Used by SOVA and DETEL since SOKOL 0.3.0:** `POST /api/search` with `q`, `kind`, `limit` and `hide`. These requests and their answers stay as they are; `test_what_sova_and_detel_ask` watches over that.
+
 **The simplest way for another app is a link:** `http://streznik:8098/?q=1606-10-02` opens the page of SOKOL with that search, in a tab of its own there. `&kind=cad` and the other kinds from below work too. Since version 0.4.0.
 
 Only `POST` with JSON in UTF-8, at most 64 kB. A request with an `Origin` header of another page is refused with `403`, so other web pages in a browser cannot ask directly. An app asks from its **server**, not from its page.
@@ -47,7 +49,7 @@ All fields can be left out. How words work:
 | `files`, `dirs` | everything on the list |
 | `change` | another number after every change of the list or of the chosen folders. After a start of SOKOL it can be lower |
 | `listing` | `true`: the first list is still being made, so something may be missing |
-| `folders` | the chosen folders. `share` is how Windows computers open the folder; it can be empty |
+| `folders` | the chosen folders. `name` is the short name from the settings; it stays the same after a start and after an update, so an app may keep it. `share` is how Windows computers open the folder; it can be empty |
 | `f`, `p` | the number of the folder in `folders`, and the path in it, with `/` |
 | `d` | `true` for a folder; it has no `s` and `t` |
 | `s`, `t` | size in bytes, last change in UTC |

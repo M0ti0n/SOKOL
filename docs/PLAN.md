@@ -9,7 +9,7 @@ Two programs, one of them for two systems:
 - **`sokol`**, the same program for a **Linux server** (64-bit Intel or AMD, systemd). Wished by the owner, first for a test at home.
 - **`sokol-iskanje.exe`**, a window for the computers, like the program "Everything". It asks the service, and opens a file over the network with the rights of the person who uses it.
 
-SOVA can be left out. The page and the search are always there.
+The page and the search are always there. Sending to SOVA is not offered any more, because SOVA asks by itself now.
 
 ## Which files go to SOVA
 
@@ -122,6 +122,7 @@ checklist in `NAVODILA.md`. Also not tested: Windows Server 2016 and 2019, Serve
 - **An app for Linux** with the same look (wished by the owner). The page does the searching there now; what is missing is opening a file. Which Linux, and how the shared folder is mounted there, is not known yet.
 - **Files on the computer itself** as a separate choice in the window (wished by the owner, for later).
 - KOS, GNEZDO, DETEL and SOVA can ask SOKOL (`docs/SEARCH.md`); their part is in their own repositories.
+- Take out the sending to SOVA (`src/Sender.cs`, `docs/PROTOCOL.md`, most of `test_list.py`), which nobody uses now. The owner decides.
 - **0.5.0:** a double click on the page opens the file through the window, when the window is on that computer.
 - https for the page. Now the password goes through the company network without encryption, as in the other apps of the family; the page says so.
 - Tray icon and a key that opens the window from everywhere, as in "Everything".

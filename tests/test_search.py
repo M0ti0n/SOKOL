@@ -157,6 +157,27 @@ class Finding(Base):
             self.assertNotIn(x, everything)
 
 
+class OtherApps(Base):
+    def test_what_sova_and_detel_ask(self):
+        """Exactly the requests of the apps that already use it: they must get the same answers in every later version, without a key."""
+        for f in ("2026/N26-0879 STROJ/RISBE/1606-10-02 Plošča.dwg", "2026/N26-0879 STROJ/RISBE/1606-10-02 Plošča.pdf", "2026/N26-0879 DRUG STROJ/RISBE/1606-10-02 Plošča.step"):
+            write(self.p(*f.split("/")))
+        s = self.go(shares={"narocila": "\\\\streznik\\Narocila"})
+        for _ in range(2):
+            code, a = self.ask("/api/search", {"q": '"N26-0879 STROJ"', "kind": "folder", "limit": 5, "hide": []})
+            self.assertEqual((code, a["listing"]), (200, False))
+            self.assertEqual(a["folders"], [{"name": "narocila", "share": "\\\\streznik\\Narocila"}])
+            self.assertEqual(a["items"][0], {"f": 0, "p": "2026/N26-0879 STROJ", "d": True})
+            self.assertNotIn("DRUG", json.dumps(a["items"]))
+            for kind, e in (("cad", ".dwg"), ("pdf", ".pdf"), ("step", ".step")):
+                a = self.ask("/api/search", {"q": "1606-10-02", "kind": kind, "limit": 50, "hide": ["bak"]})[1]
+                self.assertEqual([x["p"][-len(e):] for x in a["items"]], [e])
+                self.assertEqual(set(a["items"][0]), {"f", "p", "s", "t"})
+            s.stop()                                                     # the same after a start
+            s.start()
+            until(lambda: self.ask("/api/state")[0] == 200 and not self.ask("/api/state")[1]["listing"], 20)
+
+
 class Hiding(Base):
     def test_endings(self):
         """Files with chosen endings are left out and counted, so that nobody thinks they are missing."""

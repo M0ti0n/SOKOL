@@ -161,6 +161,7 @@ static class Admin
     {
         var s = App.Now.Settings;
         w.WriteBoolean("windows", OperatingSystem.IsWindows());
+        w.WriteString("address", $"http://{Setup.Address()}:{s.Port}");
         w.WriteString("url", s.Url);
         w.WriteBoolean("key", s.Key.Length > 0);
         w.WriteString("night", s.Night.ToString("HH:mm"));
@@ -269,7 +270,7 @@ static class Admin
             if (share.Length > 3) share = share.TrimEnd('\\');
             if (share.Length > 0 && !Setup.ShareForm().IsMatch(share)) throw new No($"Pot na drugih računalnikih za {path} mora biti takšna: \\\\streznik\\Narocila ali N:\\");
             if (name.Length == 0) name = Setup.NameFor(path, roots);
-            if (!Settings.GoodName(name)) throw new No("Kratko ime za SOVO: dovoljene so male črke brez č, š, ž, številke in vezaj, največ 40 znakov.");
+            if (!Settings.GoodName(name)) throw new No("Kratko ime: dovoljene so male črke brez č, š, ž, številke in vezaj, največ 40 znakov.");
             if (roots.Any(r => r.Name == name)) throw new No($"Kratko ime »{name}« ima že druga mapa.");
             roots.Add(new(name, path, share));
         }

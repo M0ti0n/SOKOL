@@ -1,7 +1,7 @@
 # Rules for working on SOKOL
 
 - Write, test, commit and push. **Do not publish a release until the owner says "go".** The release is made by starting the workflow `build` by hand.
-- Do not change the SOVA repository. The agreement with SOVA is `docs/PROTOCOL.md`. If it has to change, change it there and tell the owner clearly.
+- Do not change the SOVA repository. The agreement with SOVA and DETEL is `docs/SEARCH.md` (before: `docs/PROTOCOL.md`). If it has to change, change it there and tell the owner clearly.
 - This repository is public: no company name, people's names, server names, addresses, keys, passwords or real file names. Examples: `192.168.1.10`, `D:\Narocila`, `N26-0001`.
 - Messages, the setup and `NAVODILA.md` are in Slovenian, with "ti". Code, comments, `README.md`, `docs/` and `CHANGES.md` are in English (American spelling).
 - The owner is not a programmer. Guides have one command per code box and say what should appear after each.

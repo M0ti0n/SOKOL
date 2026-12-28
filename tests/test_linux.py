@@ -251,7 +251,7 @@ class Installed(unittest.TestCase):
     def test_05_status(self):
         time.sleep(2.5)
         t = sokol(LINK, "status")
-        for x in ("teče od", self.d, "kratko ime: narocila", "rešeno", f"Iskanje dela. Naslov: http://{address()}:8098"):
+        for x in ("teče od", self.d, "kratko ime: narocila", "ni je bilo", f"Iskanje dela. Naslov: http://{address()}:8098"):
             self.assertIn(x, t)
 
     def test_05b_only_the_local_network(self):

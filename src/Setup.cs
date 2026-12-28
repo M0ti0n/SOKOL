@@ -90,9 +90,9 @@ static partial class Setup
         }
         try
         {
-            if (args.Length > 0) i.Port = int.TryParse(args[0], out int p) && p is >= 1024 and <= 65535 ? p : throw new SayException("Vrata so številka od 1024 do 65535, na primer: sokol setup 8198");
+            if (args.Length > 0) i.Port = int.TryParse(args[0], out int p) && p is >= 1024 and <= 65535 ? p : throw new SayException($"Vrata so številka od 1024 do 65535, na primer: {Me} setup 8198");
             else if (i.Port == 0) i.Port = FreePort();
-            if (i.Port != 0 && !Free(i.Port)) throw new SayException($"Vrata {i.Port} že uporablja drug program. Za ukaz napiši drugo številko, na primer: sokol setup {i.Port + 100}");
+            if (i.Port != 0 && !Free(i.Port)) throw new SayException($"Vrata {i.Port} že uporablja drug program. Za ukaz napiši drugo številko, na primer: {Me} setup {i.Port + 100}");
             Copy();
         }
         catch { if (Scm.State() != null) Scm.Start(); throw; }                          // the old one goes on
@@ -123,6 +123,9 @@ static partial class Setup
         Console.WriteLine("Koda velja za eno prijavo. Novo naredi ukaz: " + (OperatingSystem.IsWindows() ? $"& \"{Places.Exe}\" password" : "sudo sokol password"));
     }
 
+    /// <summary>How a command begins in a message.</summary>
+    static string Me => OperatingSystem.IsWindows() ? "sokol" : "sudo sokol";
+
     static bool Free(int port)
     {
         try { using var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Any, port) { ExclusiveAddressUse = OperatingSystem.IsWindows() }; l.Start(); l.Stop(); return true; }
@@ -132,7 +135,7 @@ static partial class Setup
     static int FreePort()
     {
         for (int p = 8098; p < 9100; p += 100) if (Free(p)) return p;
-        throw new SayException("Ne najdem prostih vrat. Številko napiši za ukaz, na primer: sokol setup 18098");
+        throw new SayException($"Ne najdem prostih vrat. Številko napiši za ukaz, na primer: {Me} setup 18098");
     }
 
     /// <summary>A new code for the page: the first sign-in, or somebody forgot the password. The old password is good until the code is used.</summary>
@@ -467,7 +470,7 @@ static partial class Setup
     }
 
     /// <summary>What to type into the window. On Linux the number, because Windows computers often do not find a Linux server by its name.</summary>
-    static string Address() => !OperatingSystem.IsWindows() && Linux.Address() is { Length: > 0 } a ? a : Environment.MachineName;
+    public static string Address() => !OperatingSystem.IsWindows() && Linux.Address() is { Length: > 0 } a ? a : Environment.MachineName;
 
     /// <summary>Returns 0 when everything is in order, 1 when something is not.</summary>
     public static int Status()
@@ -489,7 +492,7 @@ static partial class Setup
             Console.WriteLine(bad.Length > 0 ? $"NAPAKA: {bad}" : $"Iskanje dela. Naslov: http://{Address()}:{port}   (v oknu SOKOL samo {Address()}{(port == 8098 ? "" : $":{port}")})");
             good &= bad.Length == 0;
         }
-        else { Console.WriteLine($"NAPAKA: datoteka {Places.Installed} je poškodovana. Popravi jo ta ukaz: sokol setup"); good = false; }
+        else { Console.WriteLine($"NAPAKA: datoteka {Places.Installed} je poškodovana. Popravi jo ta ukaz: {Me} setup"); good = false; }
         if (j.GetProperty("folders").GetArrayLength() == 0) Console.WriteLine("Mapa še ni izbrana. Izbereš jo na strani, z gumbom Nastavitve.");
         foreach (var f in j.GetProperty("folders").EnumerateArray())
         {

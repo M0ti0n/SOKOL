@@ -109,6 +109,10 @@ Klikni *Na iskanje* in vpiši `prirobnica`: datoteka se mora pokazati. Iskanje o
 
 Z iste strani različice prenesi `sokol-iskanje.exe`, ga zaženi in vpiši isti naslov.
 
+### SOVA in DETEL
+
+Naslov, ki ga vpišeš v njunih nastavitvah, je v nastavitvah SOKOLA pri *Drugi programi*. Kako, piše v [NAVODILA.md](NAVODILA.md#sova-detel-in-drugi-programi).
+
 ## Mapa v skupni rabi (Samba)
 
 To potrebuješ samo, da program za Windows datoteke odpira. Če mapo v Raziskovalcu že odpreš, ta del preskoči.
@@ -188,7 +192,6 @@ Vpraša, ali res, in ali izbriše tudi nastavitve in dnevnik. Vzame nazaj tudi p
 | | |
 |---|---|
 | Kdo sme iskati | SOKOL odgovarja samo naslovom krajevnega omrežja. Če je vklopljen požarni zid `ufw`, setup vanj doda pravilo in ga ob odstranitvi izbriše. Zidu `firewalld` ne spreminja, pokaže pa ukaza. |
-| Ključ za SOVO | Ni šifriran. Je v datoteki, ki jo smeta brati samo skrbnik (`root`) in SOKOL. |
 | Imena | `Nosilec.dwg` in `nosilec.dwg` sta na Linuxu dve datoteki in SOKOL pokaže obe. |
 | Kje je kaj | program v `/opt/sokol`, nastavitve v `/var/lib/sokol` in `/etc/sokol`, dnevnik v `/var/log/sokol` |
 

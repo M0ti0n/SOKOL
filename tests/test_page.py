@@ -131,6 +131,9 @@ class Page(unittest.TestCase):
         p.get_by_role("button", name="Shrani spremembe").click()
         expect(p.locator(".fold[data-path] .st span")).to_have_text("V redu")
         expect(p.locator(".save")).to_be_hidden()
+        expect(p.get_by_label("Kratko ime")).to_have_value("narocila")
+        expect(p.get_by_text("Pošiljanje seznama SOVI")).to_have_count(0)
+        self.assertRegex(p.locator(".cmd code").first.inner_text(), r"^http://[^/:]+:%d$" % self.port)
         self.shot("05-nastavitve")
         self.fits()
         # it is kept, and the setup's own file has not been touched
