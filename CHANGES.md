@@ -1,6 +1,6 @@
 # Changes
 
-## 0.3.0 (not released yet)
+## 0.3.0 (pre-release)
 
 The window has the look of the other apps of the family (KOS, GNEZDO, SOVA, DETEL):
 
