@@ -633,6 +633,29 @@ public static class Reader {
         self.mouse(r - button // 2, y)
         self.p.wait(10)
 
+    def names(self, h):
+        """the name of a control as older (MSAA) and newer (UI Automation) screen readers get it. Not with the UIAutomationClient of PowerShell: that one gives the typed text as the name of a box."""
+        f = os.path.join(self.top, "ime.ps1")
+        with open(f, "w", encoding="utf-8-sig") as o:
+            o.write(r"""param($h) [Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -ReferencedAssemblies Accessibility -TypeDefinition @'
+using System; using System.Runtime.InteropServices; using Accessibility;
+[ComImport, Guid("30cbe57d-d9d0-452a-ab13-7ac5ac4825ee"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IAuto { void a(); void b(); void c(); [PreserveSig] int ElementFromHandle(IntPtr h, out IElement e); }
+[ComImport, Guid("d22108aa-8ac5-49a5-837b-37bbb3d7591e"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IElement { void a(); void b(); void c(); void d(); void e(); void f(); void g(); [PreserveSig] int GetCurrentPropertyValue(int id, [MarshalAs(UnmanagedType.Struct)] out object v); }
+public static class Reader {
+    [DllImport("oleacc")] static extern int AccessibleObjectFromWindow(IntPtr h, uint what, ref Guid id, [MarshalAs(UnmanagedType.Interface)] out IAccessible a);
+    public static void Read(long h) {
+        var id = typeof(IAccessible).GUID; IAccessible a; Marshal.ThrowExceptionForHR(AccessibleObjectFromWindow((IntPtr)h, 0xFFFFFFFC, ref id, out a)); Console.WriteLine(a.get_accName(0));
+        var u = (IAuto)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("ff48dba4-60ef-4201-aa87-54103eef594e"))); IElement e; object v;
+        Marshal.ThrowExceptionForHR(u.ElementFromHandle((IntPtr)h, out e)); Marshal.ThrowExceptionForHR(e.GetCurrentPropertyValue(30005, out v)); Console.WriteLine(v);
+    }
+}
+'@
+[Reader]::Read($h)""")
+        r = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", f, str(h)], capture_output=True, env={k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"})
+        print("    names:", r.stdout.decode("utf-8").splitlines(), r.stderr.decode("utf-8", "replace")[:300])
+        return r.stdout.decode("utf-8").splitlines()
+
     def test_a_beginner(self):
         """What the first trial with the harness found: a whole path in the box, a hint that did not fit, a box without a name for a screen reader."""
         os.makedirs(os.path.dirname(self.memory), exist_ok=True)
@@ -644,9 +667,7 @@ public static class Reader {
             self.skipTest("only since version 0.2.0")
         self.type(f'"{self.share}\\2026\\N26-0003 Peskalni stroj\\Ponudba & cene, 100 % (č š ž).sokoltest"')
         until(lambda: self.rows() == 1, 5)
-        out = subprocess.run(["powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
-                              f"[Windows.Automation.AutomationElement]::FromHandle([IntPtr]{self.part('EDIT')}).Current.Name"], capture_output=True, env={k: v for k, v in os.environ.items() if k.upper() != "PSMODULEPATH"})
-        self.assertEqual(out.stdout.decode("utf-8").strip(), "Išči", out.stderr)
+        self.assertEqual(self.names(self.part("EDIT")), ["Išči", "Išči"])
         u.SetWindowPos(self.main(), None, 10, 10, 560, 320, 4)
         r = w.RECT()
         u.GetWindowRect(self.part("HEADER"), ctypes.byref(r))
