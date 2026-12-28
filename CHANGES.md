@@ -3,6 +3,8 @@
 ## 0.2.0 (not released yet)
 
 - The window has tabs: many searches can be open at the same time. Every tab has its own words, kind of files, order, list, chosen files and place in the list. Several tabs are there again after the next start.
+- The tabs lie in the title bar, so they take no room from the list.
+- The window is a slightly darker grey, so that the list and the search stand out. Strong contrast in Windows keeps its own colors.
 
 ## 0.1.0 (pre-release)
 

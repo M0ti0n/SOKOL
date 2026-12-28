@@ -197,6 +197,8 @@ Vsako iskanje ima lahko svoj zavihek, kot v brskalniku. Zavihek si zapomni besed
 | premakni zavihek | primi ga z miško in ga povleci levo ali desno |
 | ni prostora za vse zavihke | klikni puščico **⌄** desno od **+**: pokaže vse |
 
+Zavihki so čisto na vrhu, v naslovni vrstici. Okno premakneš tako, da ga primeš za prazen prostor desno od zavihkov. Dvojni klik tja okno poveča čez ves zaslon ali ga vrne.
+
 Če je odprtih več zavihkov, so po naslednjem zagonu okna spet tam. Če je odprt samo eden, se okno začne s praznim iskanjem.
 
 ### Stolpci

@@ -210,8 +210,9 @@ class Pc(unittest.TestCase):
         u.mouse_event(a, 0, 0, 0, 0)
         time.sleep(0.1)
         if to:
+            tx, ty = to if isinstance(to, tuple) else (to, y)
             for i in range(1, 21):
-                u.SetCursorPos(int(x + (to - x) * i / 20), int(y))
+                u.SetCursorPos(int(x + (tx - x) * i / 20), int(y + (ty - y) * i / 20))
                 time.sleep(0.02)
         u.mouse_event(b, 0, 0, 0, 0)
         time.sleep(0.4)
@@ -547,6 +548,88 @@ public static class Reader {
             self.assertIsNone(self.dialog())
             u.PostMessageW(self.main(), 0x10, 0, 0)
             self.p.wait(10)
+
+    def test_title_bar(self):
+        """The tabs lie in the title bar. Everything that Windows does with a title still works there."""
+        os.makedirs(os.path.dirname(self.memory), exist_ok=True)
+        with open(self.memory, "w", encoding="utf-8") as f:
+            f.write("streznik=127.0.0.1\n")
+        self.start()
+        until(lambda: self.rows() == 62, 20)
+        if "HARNESS_OUT" in os.environ and not any(text(c) == "Zavihki" for c in children(self.main())):
+            self.skipTest("this version (0.1.0) has no tabs yet")
+        h = self.main()
+        u.SetWindowPos(h, None, 40, 60, 800, 500, 4)
+        time.sleep(0.5)
+
+        def place(x=h):
+            r = w.RECT()
+            u.GetWindowRect(x, ctypes.byref(r))
+            return r.left, r.top, r.right, r.bottom
+        row = next(c for c in children(h) if text(c) == "Zavihki")
+        hit = lambda x, y: u.SendMessageW(h, 0x84, 0, ctypes.c_void_p((y & 0xFFFF) << 16 | (x & 0xFFFF)))
+        l, t, r, b = place(row)
+        self.assertEqual(place()[:2] + place()[2:], (40, 60, 840, 560))
+        self.assertEqual(t, 60, "nothing is above the tabs")
+        high = b - t
+        button = high * 3 // 2
+        self.assertLess(high, 40)
+        y = t + high // 2
+        # what Windows is told about the places: 8, 9, 20 the buttons (9 also brings up the choice of places in Windows 11), 2 the title, 3 the icon, 12 the edge
+        self.assertEqual([hit(x, y) for x in (r - 5 * button // 2, r - 3 * button // 2, r - button // 2, r - 4 * button, l + 10)], [8, 9, 20, 2, 3])
+        self.assertEqual((hit(l + 200, t + 1), hit(l + 60, y)), (12, 1))
+        empty = r - 4 * button
+        picture(h, "naslov")
+        # moving
+        self.mouse(empty, y, to=empty + 60)
+        self.assertEqual(place(), (100, 60, 900, 560))
+        self.mouse(empty + 60, y, to=empty)
+        self.assertEqual(place(), (40, 60, 840, 560))
+        # double click: the whole screen, and back; the size must not change with the times
+        time.sleep(1)
+        for i in range(3):
+            self.mouse(empty, y)
+            u.mouse_event(2, 0, 0, 0, 0)
+            u.mouse_event(4, 0, 0, 0, 0)
+            until(lambda: u.IsZoomed(h), 5, "the whole screen")
+            time.sleep(0.7)
+            l2, t2, r2, b2 = place(row)
+            self.assertEqual((l2, t2, r2), (0, 0, u.GetSystemMetrics(0)))
+            if i == 0:
+                picture(h, "naslov-cel-zaslon")
+            self.assertEqual(hit(60, 0), 1, "at the very edge of the screen it is still the tab")
+            self.mouse(r2 - 3 * button // 2, high // 2)                 # the middle button
+            until(lambda: not u.IsZoomed(h), 5, "the usual size")
+            time.sleep(0.7)
+            self.assertEqual(place(), (40, 60, 840, 560))
+        for _ in range(3):
+            self.mouse(r - 5 * button // 2, y)
+            until(lambda: u.IsIconic(h), 5, "minimized")
+            u.ShowWindow(h, 9)
+            until(lambda: not u.IsIconic(h), 5)
+            time.sleep(0.7)
+            self.assertEqual((place(), place(row)), ((40, 60, 840, 560), (l, t, r, b)))
+        # higher at the top edge
+        self.mouse(l + 300, t + 1, to=(l + 300, t - 29))
+        self.assertEqual(place(), (40, 30, 840, 560))
+        # the menu of Windows
+        t, y = 30, 30 + high // 2
+        for x, which in ((empty, "right"), (l + 10, "left")):
+            self.mouse(x, y, which)
+            until(lambda: any(kind(c) == "#32768" for c in windows(self.p.pid)), 5, "the menu")
+            self.press(0x1B)
+            until(lambda: not any(kind(c) == "#32768" for c in windows(self.p.pid)), 5, "no menu")
+        # pressed on a button and let go beside it: nothing
+        self.mouse(r - button // 2, y, to=empty)
+        self.assertIsNone(self.p.poll())
+        self.assertFalse(u.IsZoomed(h) or u.IsIconic(h))
+        self.assertEqual(place(), (40, 30, 840, 560))
+        # over the red button
+        u.SetCursorPos(r - button // 2, y)
+        time.sleep(0.5)
+        picture(h, "naslov-zapri")
+        self.mouse(r - button // 2, y)
+        self.p.wait(10)
 
     def test_the_place_of_the_folder_changes(self):
         """If the server suddenly says that the files are somewhere else, nothing is opened there before the person says yes."""

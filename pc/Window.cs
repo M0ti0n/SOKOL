@@ -87,7 +87,7 @@ namespace Sokol.Pc
         public Func<Found, string> Text;
     }
 
-    sealed class Window : Form
+    sealed class Window : Frame
     {
         static readonly CultureInfo Slovenian = MakeCulture();
         static readonly string[] KindNames = { "Vse", "Mape", "DWG, DXF", "STEP", "PDF", "Slike", "Dokumenti" }, KindCodes = { "", "folder", "cad", "step", "pdf", "picture", "office" };
@@ -106,7 +106,7 @@ namespace Sokol.Pc
         readonly Memory memory = new Memory();
         readonly TextBox box = new TextBox { AccessibleName = "Išči" };
         readonly ComboBox kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, AccessibleName = "Vrsta datoteke" };
-        readonly Button settings = new Button { Text = "Nastavitve…", AutoSize = true };
+        readonly Button settings = new Button { Text = "Nastavitve…", AutoSize = true, UseVisualStyleBackColor = true };
         readonly CalmList list = new CalmList { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, VirtualMode = true, HideSelection = false, BorderStyle = BorderStyle.None, MultiSelect = true, AccessibleName = "Najdeno" };
         readonly Label note = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Visible = false };
         readonly StatusStrip bottom = new StatusStrip();
@@ -124,7 +124,6 @@ namespace Sokol.Pc
         bool old = true, chooseWhenDone;                       // old: the list on the screen is not yet for the words in the box
 
         const int MostTabs = 50;
-        readonly TabRow row = new TabRow { Dock = DockStyle.Top };
         readonly List<Tab> tabs = new List<Tab>(), closed = new List<Tab>();
         Tab tab;                                               // the one in front; the fields above belong to it
         bool loading;                                          // the box is filled by the window, not by a person
@@ -142,6 +141,7 @@ namespace Sokol.Pc
             Size = new Size(px(1040), px(640));
             MinimumSize = new Size(px(560), px(320));
             using (var s = typeof(Window).Assembly.GetManifestResourceStream("sokol.ico")) if (s != null) Icon = new Icon(s);
+            row.Picture = new Icon(Icon, SystemInformation.SmallIconSize);
 
             box.Font = new Font(Font.FontFamily, 14);
             box.Anchor = AnchorStyles.Left | AnchorStyles.Right;
@@ -175,6 +175,8 @@ namespace Sokol.Pc
             note.Font = new Font(Font.FontFamily, 11);
             bottom.Items.AddRange(new ToolStripItem[] { left, right });
             bottom.ShowItemToolTips = false;
+            bottom.Renderer = new Look.Bottom();
+            BackColor = Look.Bar;
             var middle = new Panel { Dock = DockStyle.Fill };
             middle.Controls.Add(note);
             middle.Controls.Add(list);
@@ -228,6 +230,13 @@ namespace Sokol.Pc
             };
             FormClosing += (s, e) => { memory["stolpci"] = GetColumns(); RememberTabs(); };
             FormClosed += (s, e) => { watch.Stop(); if (running != null) running.Cancel(); };
+        }
+
+        protected override void OnSystemColorsChanged(EventArgs e)
+        {
+            base.OnSystemColorsChanged(e);
+            BackColor = Look.Bar;
+            Invalidate(true);
         }
 
         protected override void WndProc(ref Message m)
@@ -464,17 +473,14 @@ namespace Sokol.Pc
 
         void TabMenu(int i, Point at)
         {
-            var t = i < 0 ? null : tabs[i];
+            var t = tabs[i];
             var m = new ContextMenuStrip();
             m.Items.Add(new ToolStripMenuItem("Nov zavihek", null, (s, e) => NewTab(new Tab { Sort = sort, Down = down }, tabs.Count)) { ShortcutKeyDisplayString = "Ctrl+T" });
-            if (t != null) m.Items.Add(new ToolStripMenuItem("Podvoji zavihek", null, (s, e) => { ShowTabs(); NewTab(new Tab { Words = t.Words, Kind = t.Kind, Sort = t.Sort, Down = t.Down }, tabs.IndexOf(t) + 1); }));
+            m.Items.Add(new ToolStripMenuItem("Podvoji zavihek", null, (s, e) => { ShowTabs(); NewTab(new Tab { Words = t.Words, Kind = t.Kind, Sort = t.Sort, Down = t.Down }, tabs.IndexOf(t) + 1); }));
             m.Items.Add(new ToolStripMenuItem("Znova odpri zaprti zavihek", null, (s, e) => Reopen()) { ShortcutKeyDisplayString = "Ctrl+Shift+T", Enabled = closed.Count > 0 });
-            if (t != null)
-            {
-                m.Items.Add(new ToolStripSeparator());
-                m.Items.Add(new ToolStripMenuItem("Zapri zavihek", null, (s, e) => CloseTab(t)) { ShortcutKeyDisplayString = "Ctrl+W", Enabled = tabs.Count > 1 });
-                m.Items.Add(new ToolStripMenuItem("Zapri druge zavihke", null, (s, e) => { ToTab(t); foreach (var x in tabs.ToArray()) if (x != t) CloseTab(x); }) { Enabled = tabs.Count > 1 });
-            }
+            m.Items.Add(new ToolStripSeparator());
+            m.Items.Add(new ToolStripMenuItem("Zapri zavihek", null, (s, e) => CloseTab(t)) { ShortcutKeyDisplayString = "Ctrl+W", Enabled = tabs.Count > 1 });
+            m.Items.Add(new ToolStripMenuItem("Zapri druge zavihke", null, (s, e) => { ToTab(t); foreach (var x in tabs.ToArray()) if (x != t) CloseTab(x); }) { Enabled = tabs.Count > 1 });
             ShowOnce(m, at);
         }
 
@@ -783,13 +789,13 @@ namespace Sokol.Pc
 
         void AskServer()
         {
-            using (var d = new Form { Text = "SOKOL – nastavitve", Font = Font, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink })
+            using (var d = new Form { Text = "SOKOL – nastavitve", BackColor = Look.Bar, Font = Font, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, ShowInTaskbar = false, StartPosition = FormStartPosition.CenterParent, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink })
             {
                 var p = new TableLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(14), ColumnCount = 1 };
                 var text = new TextBox { Text = memory["streznik"], Width = Width / 3, AccessibleName = "Ime ali naslov strežnika", Margin = new Padding(3, 6, 3, 6) };
                 var about = new Label { AutoSize = true, ForeColor = SystemColors.GrayText, MaximumSize = new Size(Width / 3, 0), Text = "Na primer STREZNIK ali 192.168.1.10. Na strežniku ga pokaže »sokol status«." };
-                var ok = new Button { Text = "V redu", AutoSize = true, DialogResult = DialogResult.OK };
-                var no = new Button { Text = "Prekliči", AutoSize = true, DialogResult = DialogResult.Cancel };
+                var ok = new Button { Text = "V redu", AutoSize = true, UseVisualStyleBackColor = true, DialogResult = DialogResult.OK };
+                var no = new Button { Text = "Prekliči", AutoSize = true, UseVisualStyleBackColor = true, DialogResult = DialogResult.Cancel };
                 var buttons = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Anchor = AnchorStyles.Right, Margin = new Padding(0, 14, 0, 0) };
                 buttons.Controls.Add(no);
                 buttons.Controls.Add(ok);

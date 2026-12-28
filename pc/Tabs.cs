@@ -19,7 +19,7 @@ namespace Sokol.Pc
     }
 
     /// <summary>
-    /// The row of tabs above the search. It only draws and says what was clicked; the window decides.
+    /// The row of tabs in the title bar, with the icon on the left and the three buttons of the window on the right. It only draws and says what was clicked; the window decides.
     /// Tabs become narrower when there are more of them. When even that is not enough, an arrow at the end shows a menu with all of them.
     /// </summary>
     sealed class TabRow : Control
@@ -29,7 +29,7 @@ namespace Sokol.Pc
         public event Action<int> Choose, Shut;
         public event Action New;
         public event Action<int, int> Moved;                   // from, to
-        public event Action<int, Point> Menu;                  // the tab (or -1) and the place on the screen
+        public event Action<int, Point> Menu;                  // the tab and the place on the screen
         public event Action<Point> ShowAll;
 
         string[] titles = { "" };
@@ -48,6 +48,47 @@ namespace Sokol.Pc
             AccessibleRole = AccessibleRole.PageTabList;
         }
 
+        // ---- the part that belongs to the title of the window ------------------------------------------------------------
+
+        bool awake = true, full;
+        int hover;
+        public Icon Picture;
+        public int Pressed { get; private set; }
+
+        /// <summary>The window is in front.</summary>
+        public bool Awake { set { if (awake == value) return; awake = value; Invalidate(); } }
+
+        /// <summary>The window fills the screen.</summary>
+        public bool Full { set { if (full == value) return; full = value; Invalidate(); } }
+
+        public void Hover(int button) { if (hover == button) return; hover = button; if (button != Pressed) Pressed = 0; Invalidate(); }
+        public void Press(int button) { Pressed = button; Invalidate(); }
+
+        public Rectangle ButtonPlace(int button)
+        {
+            int w = Unit * 3;
+            return new Rectangle(Width - w * (button == Hit.Close ? 1 : button == Hit.Maximize ? 2 : 3), 0, w, Height - 1);
+        }
+
+        public int Zone(Point p)
+        {
+            if (!full && p.Y < Edge) return p.X < Unit ? Hit.TopLeft : p.X >= Width - Unit ? Hit.TopRight : Hit.Top;       // here the window is made higher
+            foreach (int b in new[] { Hit.Minimize, Hit.Maximize, Hit.Close }) if (ButtonPlace(b).Contains(p)) return b;
+            if (p.X < Begin) return Hit.SystemMenu;
+            bool x;
+            return At(p, out x) == Nothing ? Hit.Caption : Hit.Client;
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == 0x84 && Native.Show != -1)            // everything that is not a tab is left to the window behind
+            {
+                long l = m.LParam.ToInt64();
+                if (Zone(PointToClient(new Point((short)(l & 0xFFFF), (short)((l >> 16) & 0xFFFF)))) != Hit.Client) { m.Result = (IntPtr)Hit.Through; return; }
+            }
+            base.WndProc(ref m);
+        }
+
         public void Fill(string[] titles, int active)
         {
             this.titles = titles;
@@ -61,13 +102,15 @@ namespace Sokol.Pc
         // Everything follows the size of the letters, so it is right for every scaling of the screen.
         int Unit { get { return Font.Height; } }
         int Edge { get { return Unit / 3; } }
+        int Begin { get { return SystemInformation.SmallIconSize.Width + Unit; } }
 
         protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); Height = Unit * 2; Arrange(); }
         protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Arrange(); }
 
         void Arrange()
         {
-            int button = Unit * 2, room = Width - 2 * Edge - button, least = Unit * 15 / 2;        // an order number still has room
+            int button = Unit * 2, least = Unit * 15 / 2;               // an order number still has room
+            int room = ButtonPlace(Hit.Minimize).Left - Unit * 3 - Begin - button;         // something is left to hold when the window is moved
             shown = titles.Length;
             if (shown * least > room) shown = Math.Max(1, Math.Min(shown, (room - button) / least));
             if (shown < titles.Length) room -= button;
@@ -79,8 +122,8 @@ namespace Sokol.Pc
         }
 
         bool Hidden { get { return shown < titles.Length; } }
-        Rectangle Place(int i) { return new Rectangle(Edge + (i - first) * wide, Edge, wide, Height - Edge); }
-        Rectangle PlusPlace { get { return new Rectangle(Edge + shown * wide, Edge, Unit * 2, Height - Edge); } }
+        Rectangle Place(int i) { return new Rectangle(Begin + (i - first) * wide, Edge, wide, Height - Edge); }
+        Rectangle PlusPlace { get { return new Rectangle(Begin + shown * wide, Edge, Unit * 2, Height - Edge); } }
         Rectangle AllPlace { get { return new Rectangle(PlusPlace.Right, Edge, Unit * 2, Height - Edge); } }
         Rectangle XPlace(int i) { var r = Place(i); int s = Unit + Unit / 4; return new Rectangle(r.Right - s - Unit / 3, r.Top + (r.Height - s) / 2, s, s); }
         bool HasX { get { return titles.Length > 1; } }        // the only tab cannot be closed
@@ -89,6 +132,7 @@ namespace Sokol.Pc
         int At(Point p, out bool x)
         {
             x = false;
+            if (full && p.Y >= 0) p.Y = Math.Max(p.Y, Edge);   // at the very edge of the screen a tab can be hit, too
             if (PlusPlace.Contains(p)) return Plus;
             if (Hidden && AllPlace.Contains(p)) return All;
             for (int i = first; i < first + shown; i++)
@@ -101,8 +145,11 @@ namespace Sokol.Pc
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(SystemColors.ControlLight);
-            using (var line = new Pen(SystemColors.ControlDark))
+            g.Clear(Look.Row);
+            int size = SystemInformation.SmallIconSize.Width;
+            if (Picture != null) g.DrawIcon(Picture, new Rectangle(Unit / 2, (Height - size) / 2, size, size));
+            foreach (int b in new[] { Hit.Minimize, Hit.Maximize, Hit.Close }) Button(g, b);
+            using (var line = new Pen(Look.Line))
             {
                 g.DrawLine(line, 0, Height - 1, Width, Height - 1);
                 for (int i = first; i < first + shown; i++)
@@ -110,13 +157,13 @@ namespace Sokol.Pc
                     var r = Place(i);
                     if (i == active)
                     {
-                        using (var b = new SolidBrush(SystemColors.Control)) g.FillRectangle(b, r);
+                        using (var b = new SolidBrush(Look.Bar)) g.FillRectangle(b, r);
                         g.DrawLines(line, new[] { new Point(r.Left, r.Bottom - 1), new Point(r.Left, r.Top), new Point(r.Right, r.Top), new Point(r.Right, r.Bottom - 1) });
                         using (var b = new SolidBrush(SystemColors.Highlight)) g.FillRectangle(b, r.Left, r.Top, r.Width + 1, Math.Max(2, Unit / 7));
                     }
                     else
                     {
-                        if (i == under && !dragging) using (var b = new SolidBrush(SystemColors.Control)) g.FillRectangle(b, Rectangle.Inflate(r, -1, -Unit / 6));
+                        if (i == under && !dragging) using (var b = new SolidBrush(Look.Bar)) g.FillRectangle(b, Rectangle.Inflate(r, -1, -Unit / 6));
                         if (i + 1 != active && i + 1 < first + shown) g.DrawLine(line, r.Right, r.Top + Unit / 2, r.Right, r.Bottom - Unit / 2);
                     }
                     TextRenderer.DrawText(g, titles[i], Font, WordsPlace(i), SystemColors.ControlText, TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
@@ -138,7 +185,7 @@ namespace Sokol.Pc
             }
         }
 
-        static void Light(Graphics g, Rectangle r) { using (var b = new SolidBrush(SystemColors.ControlLightLight)) g.FillRectangle(b, r); }
+        static void Light(Graphics g, Rectangle r) { using (var b = new SolidBrush(Look.Under)) g.FillRectangle(b, r); }
 
         /// <summary>× or +</summary>
         void Cross(Graphics g, Rectangle r, bool x)
@@ -146,6 +193,34 @@ namespace Sokol.Pc
             int s = x ? Unit / 4 : Unit / 3, cx = r.Left + r.Width / 2, cy = r.Top + r.Height / 2;
             if (x) { Lines(g, new Point(cx - s, cy - s), new Point(cx + s, cy + s)); Lines(g, new Point(cx - s, cy + s), new Point(cx + s, cy - s)); }
             else { Lines(g, new Point(cx - s, cy), new Point(cx + s, cy)); Lines(g, new Point(cx, cy - s), new Point(cx, cy + s)); }
+        }
+
+        /// <summary>One of the three buttons of the window, drawn like those of Windows.</summary>
+        void Button(Graphics g, int button)
+        {
+            var r = ButtonPlace(button);
+            bool on = hover == button, close = button == Hit.Close;
+            if (on) using (var b = new SolidBrush(SystemInformation.HighContrast ? SystemColors.Highlight : close ? Color.FromArgb(196, 43, 28) : Pressed == button ? Look.Bar : Color.FromArgb(232, 232, 232))) g.FillRectangle(b, r);
+            Color c = on ? (SystemInformation.HighContrast ? SystemColors.HighlightText : close ? Color.White : SystemColors.ControlText) : awake ? SystemColors.ControlText : Look.Asleep;
+            int s = Unit / 3, x = r.Left + r.Width / 2 - s, y = r.Top + r.Height / 2 - s, w = 2 * s;
+            using (var pen = new Pen(c, Math.Max(1, Unit / 15)))
+            {
+                if (button == Hit.Minimize) g.DrawLine(pen, x, y + s, x + w, y + s);
+                else if (close)
+                {
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    g.DrawLine(pen, x, y, x + w, y + w);
+                    g.DrawLine(pen, x, y + w, x + w, y);
+                    g.SmoothingMode = SmoothingMode.Default;
+                }
+                else if (!full) g.DrawRectangle(pen, x, y, w, w);
+                else
+                {
+                    int d = Math.Max(2, s / 2);
+                    g.DrawRectangle(pen, x, y + d, w - d, w - d);
+                    g.DrawLines(pen, new[] { new Point(x + d, y + d), new Point(x + d, y), new Point(x + w, y), new Point(x + w, y + w - d), new Point(x + w - d, y + w - d) });
+                }
+            }
         }
 
         void Lines(Graphics g, params Point[] p)
@@ -176,7 +251,7 @@ namespace Sokol.Pc
                 if (Math.Abs(e.X - start.X) > SystemInformation.DragSize.Width) dragging = true;
                 if (dragging)                                  // the tab goes along with the mouse, also when that is a little above or below
                 {
-                    int to = Math.Max(first, Math.Min(first + shown - 1, first + (e.X - Edge) / wide));
+                    int to = Math.Max(first, Math.Min(first + shown - 1, first + (e.X - Begin) / wide));
                     if (to != active && Moved != null) Moved(active, to);
                 }
                 return;
@@ -197,7 +272,7 @@ namespace Sokol.Pc
             dragging = false;
             Invalidate();
             if (drag) return;
-            if (e.Button == MouseButtons.Right) { if (i != Plus && i != All && Menu != null) Menu(i, PointToScreen(e.Location)); return; }
+            if (e.Button == MouseButtons.Right) { if (i >= 0 && Menu != null) Menu(i, PointToScreen(e.Location)); return; }
             if (i != was) return;                              // pressed here, let go somewhere else: changed one's mind
             if (e.Button == MouseButtons.Middle) { if (i >= 0 && Shut != null) Shut(i); }
             else if (e.Button != MouseButtons.Left) return;
@@ -213,13 +288,6 @@ namespace Sokol.Pc
             underX = false;
             Tip();
             Invalidate();
-        }
-
-        protected override void OnMouseDoubleClick(MouseEventArgs e)
-        {
-            base.OnMouseDoubleClick(e);
-            bool x;
-            if (e.Button == MouseButtons.Left && At(e.Location, out x) == Nothing && New != null) New();
         }
 
         string said = "";
