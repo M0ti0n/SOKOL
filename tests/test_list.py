@@ -328,6 +328,29 @@ class Many(Base):
         [t.start() for t in l]
         [t.join() for t in l]
 
+    def test_renamed_at_once(self):
+        """Folders are made and renamed, moved and swapped at once, as programs do with temporary names. What happens in them later must be seen."""
+        write(self.p("a.dwg"))
+        self.ready()
+        for i in range(150):
+            os.makedirs(self.p(f"nova{i}", "x"))
+            os.rename(self.p(f"nova{i}"), self.p(f"prava{i}"))
+            if i % 3 == 0:
+                os.rename(self.p(f"prava{i}", "x"), self.p(f"prava{i}", "y"))
+            if i % 5 == 4:                                              # two folders change places
+                a, b = self.p(f"prava{i}"), self.p(f"prava{i - 1}")
+                os.rename(a, a + ".t"), os.rename(b, a), os.rename(a + ".t", b)
+        same(self.sova, self.d, 30)
+        for i in range(150):
+            for n in ("x", "y"):
+                if os.path.isdir(self.p(f"prava{i}", n)):
+                    write(self.p(f"prava{i}", n, f"pozneje{i}.dwg"))
+        same(self.sova, self.d, 30)
+        os.rename(self.p("prava7"), self.p("prava8", "notri"))
+        same(self.sova, self.d, 30)
+        write(self.p("prava8", "notri", "x", "se pozneje.dwg"))
+        same(self.sova, self.d, 30)
+
     def test_50000_quickly(self):
         write(self.p("a.dwg"))
         s = self.ready()

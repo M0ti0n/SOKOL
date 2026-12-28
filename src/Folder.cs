@@ -62,7 +62,7 @@ sealed class Folder
     readonly Dictionary<string, Dirt> dirty = new(Rules.Names);
     readonly AutoResetEvent wake = new(false);
     volatile bool broken, overflowed;
-    volatile bool few;                                         // Linux does not let us watch all the folders: then the disk is looked at every ten minutes
+    Inotify? eyes;                                             // Linux: every folder is watched from the moment it is read
     int buffer = 1 << 20;
     (ulong, ulong)? mark;
     long nextMark;
@@ -263,7 +263,9 @@ sealed class Folder
         List<Entry> seen;
         try
         {
-            seen = Disk.List(Real(rel));
+            string real = Real(rel);
+            eyes?.Add(real, dir);                              // first watch, then read: nothing can slip in between
+            seen = Disk.List(real);
         }
         catch (UnauthorizedAccessException) when (dir != root)
         {
@@ -436,15 +438,21 @@ sealed class Folder
 
     bool IsDirty(string rel) { lock (dirtGate) return dirty.ContainsKey(rel); }
 
-    FileSystemWatcher Watch()
+    IDisposable Watch()
     {
+        if (!OperatingSystem.IsWindows())
+            return eyes = new((rel, deep) => Note(rel, deep), many =>
+            {
+                if (many) { overflowed = true; Note("", true); }
+                else { broken = true; wake.Set(); }
+            });
         var w = new FileSystemWatcher(Path)
         {
             IncludeSubdirectories = true,                      // all names: with a filter for *.dwg a renamed folder would go unnoticed
             InternalBufferSize = buffer,
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size | NotifyFilters.Attributes,
         };
-        void Tell(string? name, bool deep) => Note(name == null ? "" : OperatingSystem.IsWindows() ? name.Replace('\\', '/') : name, deep || name == null);
+        void Tell(string? name, bool deep) => Note(name == null ? "" : name.Replace('\\', '/'), deep || name == null);
         w.Created += (_, e) => Tell(e.Name, true);
         w.Deleted += (_, e) => Tell(e.Name, true);
         w.Changed += (_, e) => Tell(e.Name, false);
@@ -452,8 +460,6 @@ sealed class Folder
         w.Error += (_, e) =>
         {
             if (e.GetException() is InternalBufferOverflowException) { overflowed = true; Note("", true); }
-            else if (!OperatingSystem.IsWindows() && e.GetException() is UnauthorizedAccessException) { }      // one folder below that we may not read; it is counted where the list is made
-            else if (!OperatingSystem.IsWindows() && e.GetException() is IOException { HResult: 28 }) few = true;
             else
             {
                 if (e.GetException() is System.ComponentModel.Win32Exception { NativeErrorCode: 87 }) buffer = 65536;   // this disk does not take the large one
@@ -522,9 +528,9 @@ sealed class Folder
         CheckNotEmpty();
 
         lock (dirtGate) dirty.Clear();
-        broken = overflowed = few = false;
+        broken = overflowed = false;
         nextMark = 0;
-        using var watcher = Watch();                           // first watch, then list: nothing can slip in between
+        using var watcher = Watch();
         Access = "ok";
         var clock = Stopwatch.StartNew();
         if (!Listed)
@@ -549,7 +555,7 @@ sealed class Folder
         long nextLook = Environment.TickCount64 + Quick.Ms(600_000);
         while (true)
         {
-            if (few)
+            if (eyes is { Few: true })
             {
                 Trouble.Say(FewText);
                 if (Environment.TickCount64 >= nextLook) { Compare(root, big: true); nextLook = Environment.TickCount64 + Quick.Ms(600_000); }
