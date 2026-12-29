@@ -27,5 +27,11 @@ static class Page
     });
 
     /// <summary>null: there is no such page.</summary>
-    public static Web.Out? Get(string path) => ready.TryGetValue(path, out var o) ? o : null;
+    public static Web.Out? Get(string path)
+    {
+        if (ready.TryGetValue(path, out var o)) return o;
+        if (path != "/ca.crt") return null;
+        try { return new(200, File.ReadAllBytes(Places.Ca), "application/x-x509-ca-cert", Page: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }        // there is no https
+    }
 }

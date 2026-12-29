@@ -1,5 +1,5 @@
 """What the tests share: what the list has to be (worked out here once more, independently of the program), and small tools."""
-import json, os, shutil, socket, stat, subprocess, tempfile, time, urllib.error, urllib.request
+import json, os, shutil, socket, ssl, stat, subprocess, tempfile, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
 
 WINDOWS = os.name == "nt"
@@ -133,6 +133,19 @@ def ask(port, path, body, headers=None, method="POST"):
         t = e.read()
         e.close()
         return e.code, json.loads(t) if t[:1] == b"{" else None
+
+
+def secure(url, ca, body=None, headers=None):
+    """(status, text) over https, trusting only this certificate authority"""
+    c = ssl.create_default_context(cadata=ca)
+    r = urllib.request.Request(url, None if body is None else json.dumps(body).encode(), {"Content-Type": "application/json", **(headers or {})})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=c)).open(r, timeout=20) as a:
+            return a.status, a.read().decode()
+    except urllib.error.HTTPError as e:
+        t = e.read().decode()
+        e.close()
+        return e.code, t
 
 
 def free_port():

@@ -16,6 +16,7 @@ static class Places
     public static string Exe => Path.Join(Program, OperatingSystem.IsWindows() ? "sokol.exe" : "sokol");
     public static string Data = !OperatingSystem.IsWindows() ? Linux.Data : Path.Join(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Sokol");
     public static string Installed => Path.Join(Data, "install.json");
+    public static string Ca => Path.Join(Data, "ca.crt");               // what the PCs have to trust for https; no key in it
     public static string Old => Path.Join(Data, "settings.json");      // of 0.3.0 and before; the tests use it too
     public static string Own => Data == Linux.Data ? Linux.Own : Path.Join(Data, "nastavitve");
     public static string Settings => Path.Join(Own, "settings.json");
@@ -135,6 +136,8 @@ sealed class Installation
     public int Port;
     public string Code = "";                                   // for the first sign-in on the page, as Guard.Short makes it
     public List<Grant> Grants = [];
+    public int Https;                                          // the port for https; 0: there is none
+    public string[] Names = [];                                // of this server, that the certificate is for
 
     /// <summary>null: there is none, or it is broken.</summary>
     public static Installation? Read()
@@ -147,6 +150,8 @@ sealed class Installation
             {
                 Port = j.GetProperty("port").GetInt32(),
                 Code = j.GetProperty("code").GetString()!,
+                Https = j.TryGetProperty("https", out var h) ? h.GetInt32() : 0,
+                Names = j.TryGetProperty("names", out var n) ? [.. n.EnumerateArray().Select(x => x.GetString()!)] : [],
                 Grants = [.. j.GetProperty("grants").EnumerateArray().Select(x => new Grant(x.GetProperty("path").GetString()!, x.GetProperty("group").GetString()!))],
             };
         }
@@ -161,6 +166,10 @@ sealed class Installation
             w.WriteStartObject();
             w.WriteNumber("port", Port);
             w.WriteString("code", Code);
+            w.WriteNumber("https", Https);
+            w.WriteStartArray("names");
+            foreach (string n in Names) w.WriteStringValue(n);
+            w.WriteEndArray();
             w.WriteStartArray("grants");
             foreach (var g in Grants) { w.WriteStartObject(); w.WriteString("path", g.Path); w.WriteString("group", g.Group); w.WriteEndObject(); }
             w.WriteEndArray();

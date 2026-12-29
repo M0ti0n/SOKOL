@@ -378,17 +378,35 @@ static partial class Linux
 
     static bool Ufw => Run("ufw", "status") is (0, var o, _) && o.Contains("Status: active");
 
-    public static void OpenPort(int port)
+    static bool Script(params (string, string)[] with)
+    {
+        using var s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("https.sh")!;
+        var p = new ProcessStartInfo("bash") { UseShellExecute = false, RedirectStandardInput = true, WorkingDirectory = "/" };
+        p.ArgumentList.Add("-s");
+        foreach (var (n, v) in with) p.Environment[n] = v;
+        using var run = Process.Start(p)!;
+        s.CopyTo(run.StandardInput.BaseStream);
+        run.StandardInput.Close();
+        run.WaitForExit();
+        return run.ExitCode == 0;
+    }
+
+    /// <summary>https through Caddy, as the other apps of the family (src/https.sh). What goes wrong is on the screen, and then nothing has changed.</summary>
+    public static bool Https(int port, int https, string[] names) => Script(("PORT", port.ToString()), ("HTTPS_PORT", https.ToString()), ("NAMES", string.Join(' ', names)), ("CA_OUT", Places.Ca));
+
+    public static void NoHttps() => Script(("HTTPS_OFF", "1"));
+
+    public static void OpenPort(int[] ports)
     {
         ClosePort();
-        if (port == 0) return;
+        if (ports[0] == 0) return;
         if (Ufw)
         {
-            Console.WriteLine($"Odpiram vrata {port} za omrežje podjetja (požarni zid ufw, pravilo »SOKOL«) ...");
-            foreach (string n in Nets) Command(["ufw", "allow", "proto", "tcp", "from", n, "to", "any", "port", port.ToString(), "comment", "SOKOL"]);
+            Console.WriteLine($"Odpiram vrata {string.Join(" in ", ports)} za omrežje podjetja (požarni zid ufw, pravilo »SOKOL«) ...");
+            foreach (int port in ports) foreach (string n in Nets) Command(["ufw", "allow", "proto", "tcp", "from", n, "to", "any", "port", port.ToString(), "comment", "SOKOL"]);
         }
         else if (Run("firewall-cmd", "--state") is (0, _, _))
-            Console.WriteLine($"Ta strežnik ima požarni zid firewalld. SOKOL ga ne spreminja. Če drugi računalniki SOKOLA ne najdejo, odpri vrata s tema ukazoma:\n  sudo firewall-cmd --permanent --add-port={port}/tcp\n  sudo firewall-cmd --reload");
+            Console.WriteLine($"Ta strežnik ima požarni zid firewalld. SOKOL ga ne spreminja. Če drugi računalniki SOKOLA ne najdejo, odpri vrata s tema ukazoma:\n  sudo firewall-cmd --permanent --add-port={ports[0]}/tcp\n  sudo firewall-cmd --reload");
     }
 
     public static void ClosePort()

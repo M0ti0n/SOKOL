@@ -31,21 +31,27 @@ namespace Sokol.Pc
     /// <summary>Questions to SOKOL on the server (docs/SEARCH.md).</summary>
     sealed class Server : IDisposable
     {
-        const int Port = 8098;
+        const int Port = 8098, Secure = 8446;
         readonly HttpClient http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(6) };
         readonly string address;
 
         /// <summary>The same address in the browser.</summary>
         public string Page { get { return address; } }
 
-        public Server(string typed) { address = "http://" + (typed.LastIndexOf(':') > typed.LastIndexOf(']') ? typed : typed + ":" + Port); }
+        public Server(string typed)
+        {
+            bool s = typed.StartsWith("https://");
+            string t = s ? typed.Substring(8) : typed;
+            address = (s ? "https://" : "http://") + (t.LastIndexOf(':') > t.LastIndexOf(']') ? t : t + ":" + (s ? Secure : Port));
+        }
 
         /// <summary>A name or a number of the server, with or without the port. null: this cannot be one.</summary>
         public static string Clean(string typed)
         {
-            string s = Regex.Replace(typed.Trim(), "^http://([^/]*).*$", "$1", RegexOptions.IgnoreCase).Trim('/', '\\', ' ');
+            var m = Regex.Match(typed.Trim(), @"^(https?://)?([^/\\]*)", RegexOptions.IgnoreCase);
+            string s = m.Groups[2].Value.Trim();
             Uri u;
-            return Regex.IsMatch(s, @"^(\[[0-9a-fA-F:.]+\]|[^\s/\\:@?#\[\]]+)(:\d{1,5})?$") && Uri.TryCreate("http://" + s, UriKind.Absolute, out u) ? s : null;
+            return Regex.IsMatch(s, @"^(\[[0-9a-fA-F:.]+\]|[^\s/\\:@?#\[\]]+)(:\d{1,5})?$") && Uri.TryCreate("http://" + s, UriKind.Absolute, out u) ? (m.Groups[1].Value.Equals("https://", StringComparison.OrdinalIgnoreCase) ? "https://" : "") + s : null;
         }
 
         async Task<Dictionary<string, object>> Ask(string path, object body, CancellationToken stop)

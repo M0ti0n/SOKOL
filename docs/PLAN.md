@@ -73,6 +73,8 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | The installed program is not in the PATH | a server with other programs should not get its PATH changed. The setup shows the full command. |
 | `uninstall` run from the installed copy | a running program cannot delete itself. It is moved to `C:\Windows\Temp`, and Windows deletes it at the next restart. Run from the downloaded file nothing remains. |
 | Two commands that `help` does not show | `service` is what Windows starts, `console` is for the tests |
+| **Asked for by the owner (29. 12. 2026):** https with an own certificate, like the other apps | `sokol https`. Not by itself in the setup, because every PC has to trust the server once, and on Linux Caddy has to be installed. Plain http stays, because SOVA, DETEL and the window use it. |
+| Windows: a CA of this server, valid 15 years, and from it a certificate for 5 years; both in the store of the computer | http.sys holds https as it holds http, so the service never sees a key. A PC trusts the CA once, also for the next certificate. |
 
 ### Only on Linux
 
@@ -84,6 +86,7 @@ Always left out: names that begin with `~` or `.`, hidden and system files and f
 | The right is an ACL for this account: only "go through" for the folders above, names for the folder itself | on Linux "read a folder" means only its names. A group that already may read is offered too. Files made later take an entry over from their folder, so the service would be allowed to read those; Linux has no way to give new folders the right without that. SOKOL never opens them, and the setup says so. |
 | Everything that was given is taken back when the folder or SOKOL is removed | as on Windows |
 | Every folder is watched from the moment it is read, with `inotify` directly | with `FileSystemWatcher` of .NET on Linux a folder was now and then lost after quick moving and renaming, and its changes were not seen until the night (`test_random_work` failed in 2 of 70 runs; with `inotify` in none of 69). What exactly goes wrong in .NET was not found. A notice belongs to the folder itself, so it does not matter how often it was moved. |
+| https goes through Caddy, `/etc/caddy/sokol.caddy`, port 8446 | the same Caddy and CA as the other apps (8443 KOS, 8444 SOVA, 8445 DETEL). The part of the others is not changed, and when something goes wrong everything is put back. Whose request it is, Caddy says; only from this server that is believed. |
 | Kestrel holds the port, not `HttpListener` | `HttpListener` on Linux opens the port before it is ready, and a request in that moment ended the program (.NET 10.0.16; `test_asked_while_it_starts`). It is also an old part that is hardly maintained. Kestrel comes with .NET too, so there is still no package. On Windows, http.sys stays. |
 | The program itself answers only addresses of a local network (private ones, and those in the networks of the server) | on Windows a rule of the firewall does this. Many Linux servers have no firewall switched on. With `ufw` switched on, rules for the usual private networks are added too. |
 | `firewalld` is not changed, only the commands are shown | it was not possible to test it |
@@ -125,7 +128,6 @@ checklist in `NAVODILA.md`. Also not tested: Windows Server 2016 and 2019, Serve
 - KOS, GNEZDO, DETEL and SOVA can ask SOKOL (`docs/SEARCH.md`); their part is in their own repositories.
 - Take out the sending to SOVA (`src/Sender.cs`, `docs/PROTOCOL.md`, most of `test_list.py`), which nobody uses now. The owner decides.
 - **0.5.0:** a double click on the page opens the file through the window, when the window is on that computer.
-- https for the page. Now the password goes through the company network without encryption, as in the other apps of the family; the page says so.
 - Tray icon and a key that opens the window from everywhere, as in "Everything".
 - Should SOVA show "the folder is away" separately? Now only `sokol status` and the Event Log say it, because `hello` goes on. It would need one more field in `hello`.
 - Signing the program (a certificate costs money every year) would end the questions of SmartScreen.

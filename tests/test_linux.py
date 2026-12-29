@@ -4,7 +4,7 @@ It installs and removes the service "sokol", so it must never run on a server wh
 import hashlib, json, os, pathlib, pwd, re, shutil, signal, socket, stat, subprocess, sys, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from helper import EXE, Admin, Sokol, ask, expected, free_port, same, until, write
+from helper import EXE, OPENER, Admin, Sokol, ask, expected, free_port, same, secure, until, write
 from sova import Sova
 
 KEY = "sova_Zelo-Skrivno-9f3b1c7e"
@@ -108,7 +108,7 @@ class Installed(unittest.TestCase):
         return "".join(p.read_text("utf-8") for p in pathlib.Path(LOGS).glob("*.log"))
 
     def test_01_without_rights(self):
-        for c in ("setup", "status", "uninstall", "allow", "password"):
+        for c in ("setup", "status", "uninstall", "allow", "https", "password"):
             r = subprocess.run(["runuser", "-u", "nobody", "--", self.exe, c], capture_output=True)
             self.assertEqual(r.returncode, 1)
             self.assertIn("napiši sudo", r.stdout.decode())
@@ -254,8 +254,8 @@ class Installed(unittest.TestCase):
         for x in ("teče od", self.d, "kratko ime: narocila", "ni je bilo", f"Iskanje dela. Naslov: http://{address()}:8098"):
             self.assertIn(x, t)
 
-    def test_05b_only_the_local_network(self):
-        """Another computer (a network of its own inside this one): from a company address it gets an answer, from an address of the internet it does not."""
+    def another_computer(self, url):
+        """a network of its own inside this one: the answers for a company address and for an address of the internet"""
         cmd("ip", "netns", "add", "drug")
         self.addCleanup(cmd, "ip", "netns", "del", "drug", ok=False)
         cmd("ip", "link", "add", "sk0", "type", "veth", "peer", "name", "sk1", "netns", "drug")
@@ -267,8 +267,11 @@ class Installed(unittest.TestCase):
             cmd(*inside, "ip", "addr", "add", a + "/32", "dev", "sk1")
             cmd("ip", "route", "add", a + "/32", "dev", "sk0", "src", "192.0.2.1")
         cmd(*inside, "ip", "route", "add", "192.0.2.1/32", "dev", "sk1")
-        code = lambda a: cmd(*inside, "curl", "-s", "-m", "10", "--noproxy", "192.0.2.1", "--interface", a, "-o", "/dev/null", "-w", "%{http_code}", "-H", "Content-Type: application/json", "-d", "{}", "http://192.0.2.1:8098/api/state", ok=False)
-        self.assertEqual((code("192.168.77.5"), code("203.0.113.5")), ("200", "403"))
+        code = lambda a: cmd(*inside, "curl", "-sk", "-m", "10", "--noproxy", "192.0.2.1", "--interface", a, "-o", "/dev/null", "-w", "%{http_code}", "-H", "Content-Type: application/json", "-d", "{}", url + "/api/state", ok=False)
+        return code("192.168.77.5"), code("203.0.113.5")
+
+    def test_05b_only_the_local_network(self):
+        self.assertEqual(self.another_computer("http://192.0.2.1:8098"), ("200", "403"))
 
     def test_06_killed_and_running_again(self):
         old = service()[1]
@@ -418,6 +421,59 @@ class Installed(unittest.TestCase):
         self.page.begin(code_of(t))
         self.assertEqual([x["name"] for x in self.page("get")["folders"]], ["arhiv-star"])
 
+    def test_12d_https(self):
+        """As the other apps: Caddy with the server's own certificate; together with another app's part of Caddy; plain http stays."""
+        name, ip = os.uname().nodename.lower(), address()
+        self.page.enter()
+        self.assertEqual(self.page("get")["https"], "")
+        self.assertEqual(ask(8098, "/ca.crt", None, method="GET")[0], 404)
+        t = typed(self.page("get")["httpsCommand"], [])
+        for x in (f"https://{name}:8446", f"https://{ip}:8446", f"http://{ip}:8098/ca.crt"):
+            self.assertIn(x, t)
+        with OPENER.open(f"http://{ip}:8098/ca.crt", timeout=10) as r:
+            ca = r.read().decode()
+        with OPENER.open(f"http://{ip}/ca.crt", timeout=10) as r:              # where the other apps have it
+            self.assertEqual(r.read().decode(), ca)
+        me = f"https://{ip}:8446"
+        for x in (me, f"https://{name}:8446"):
+            self.assertIn("SOKOL", secure(x + "/", ca)[1])
+            self.assertEqual(secure(x + "/api/state", ca, {}, {"Origin": x})[0], 200)
+        self.assertEqual(secure(me + "/api/state", ca, {}, {"Origin": f"http://{ip}:8446"})[0], 403)
+        self.assertEqual(secure(me + "/api/state", ca, {}, {"Origin": "https://example.com"})[0], 403)
+        self.assertEqual(self.page("get")["https"], me)
+        # who is asking is known also behind Caddy
+        self.assertEqual(secure(me + "/api/admin", ca, {"do": "enter", "password": "narobe"}, {"X-Forwarded-For": "10.9.9.9"})[0], 422)
+        self.assertIn(f"napačno geslo ali koda (računalnik {ip})", self.log())
+        self.assertIn("Varna povezava: https://", sokol(LINK, "status"))
+        sokol(LINK, "https", "192.0.2.1", ip)
+        self.assertEqual(self.another_computer("https://192.0.2.1:8446"), ("200", "403"))
+        # another app had written its own Caddyfile
+        mine = "{\n\tlocal_certs\n}\nhttps://" + ip + ":8444 {\n\ttls internal\n\trespond \"SOVA\"\n}\n"
+        with open("/etc/caddy/Caddyfile", "w") as f:
+            f.write(mine)
+        sokol(self.exe, "setup")                                               # an update puts it right
+        sokol(LINK, "https")
+        with open("/etc/caddy/Caddyfile") as f:
+            t = f.read()
+        self.assertTrue(t.startswith(mine) and t.count("sokol.caddy") == 1, t)
+        self.assertEqual((secure(f"https://{ip}:8444/", ca)[1], secure(me + "/api/state", ca, {})[0]), ("SOVA", 200))
+        with open("/etc/caddy/Caddyfile", "a") as f:                           # a mistake of somebody else: nothing is made worse
+            f.write("nesmisel {\n")
+        self.assertIn("Vse je ostalo, kot je bilo", sokol(LINK, "https", code=1))
+        self.assertEqual((secure(f"https://{ip}:8444/", ca)[1], secure(me + "/api/state", ca, {})[0]), ("SOVA", 200))
+        with open("/etc/caddy/Caddyfile", "w") as f:
+            f.write(t)
+        self.assertIn("ni ime ali številka", sokol(LINK, "https", "https://x/", code=1))
+        sokol(LINK, "https", "off")
+        with open("/etc/caddy/Caddyfile") as f:
+            self.assertEqual(f.read().strip(), mine.strip())
+        self.assertEqual(secure(f"https://{ip}:8444/", ca)[1], "SOVA")
+        self.assertRaises(OSError, secure, me + "/", ca)
+        self.assertEqual(ask(8098, "/api/state", {})[0], 200)
+        os.remove("/etc/caddy/Caddyfile")
+        cmd("systemctl", "stop", "caddy")
+        sokol(LINK, "https")                                                   # the uninstall takes it away too
+
     def test_13_uninstall_leaves_nothing(self):
         """From the installed copy."""
         before = expected(self.d), expected(TOP + "/Arhiv")
@@ -428,7 +484,7 @@ class Installed(unittest.TestCase):
 
     def nothing_left(self):
         self.assertIsNone(service())
-        for p in (PROGRAM, DATA, LOGS, OWN, UNIT, LIMIT):
+        for p in (PROGRAM, DATA, LOGS, OWN, UNIT, LIMIT, "/etc/caddy/sokol.caddy", "/var/www/sokol-ca"):
             self.assertFalse(os.path.exists(p), p)
         self.assertFalse(os.path.lexists(LINK))
         self.assertRaises(KeyError, pwd.getpwnam, "sokol")

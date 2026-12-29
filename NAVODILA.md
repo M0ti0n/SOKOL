@@ -181,6 +181,22 @@ SOVA in DETEL iščeta s SOKOLOM. V SOKOLU ni treba nastaviti ničesar:
 2. Prilepi ga v nastavitvah SOVE ali DETELA. Polje za ključ pusti prazno.
 3. SOVA vpraša, kje je mapa na njenem strežniku. Mapo prepozna po **kratkem imenu**, ki v SOKOLU piše ob mapi, na primer `narocila`. Če kratko ime spremeniš, ga popravi tudi tam.
 
+## Varna povezava (https)
+
+Brskalnik pri navadnem naslovu piše *Ni varno*, ker povezava ni šifrirana. Tako kot pri KOS, SOVI in DETELU to uredi en ukaz na strežniku:
+
+```powershell
+& "C:\Program Files\Sokol\sokol.exe" https
+```
+
+Certifikat naredi in hrani Windows na tem strežniku. Na koncu piše **https dela** in naslov, na primer `https://192.168.1.20:8446`. Navaden naslov dela naprej; SOVA, DETEL in okno ga lahko uporabljajo kot prej.
+
+Certifikat velja samo za SOKOLA na tem strežniku. Računalniki, ki že zaupajo drugemu strežniku (na primer tistemu s SOVO), morajo temu zaupati posebej.
+
+Računalnik z Windows, ki strežniku še ne zaupa, potrebuje enkrat ukaz, ki ga pokažeta `https` in stran (*Nastavitve*, *Varna povezava*). Zaženeš ga v PowerShellu na tistem računalniku in klikneš **Da**. Potem povsem zapri brskalnik in odpri naslov s `https`.
+
+Če strežnik dobi drugo ime ali številko, zaženi ukaz še enkrat. Izklopiš ga tako, da na koncu dodaš `off`.
+
 ## Okno na računalnikih
 
 Potrebuješ Windows 10 ali 11. Nameščati ni treba ničesar: `sokol-iskanje.exe` je ena sama majhna datoteka.

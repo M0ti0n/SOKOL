@@ -116,7 +116,13 @@ function showSettings() {
         field("Slike in PDF samo iz map z imenom", input(d, "inside"), "Več imen loči z vejico. Velja samo za SOVO; iskanje pokaže vse.")), test, tryIt),
     h("section.card", null, h("h2", null, pic("moon"), "Nočni pregled"), h("p", null, "Enkrat na dan SOKOL primerja ves seznam z diskom. Izberi uro, ko strežnik ne dela veliko."), h("div", { style: "max-width:150px" }, field("Ura", input(d, "night", { type: "time", required: true })))),
     h("section.card", null, h("h2", null, pic("server"), "Stanje"), general),
-    h("section.card", null, h("h2", null, pic("lock"), "Geslo"), h("p", null, "Varuje samo te nastavitve. Povezava v omrežju ni šifrirana, zato ne uporabi gesla, ki ga imaš drugje."), h("button.knob", { onclick: newPassword }, "Zamenjaj geslo")),
+    h("section.card", null, h("h2", null, pic("lock"), "Varna povezava (https)"), ...(told.https ? [
+      h("p", null, location.protocol === "https:" ? "To stran gledaš po varni povezavi." : "Na tem naslovu je povezava šifrirana:"), command(told.https, "Naslov je kopiran."),
+      h("details", null, h("summary", { style: "cursor:pointer;color:var(--strong);font-weight:600" }, "Brskalnik pravi, da povezava ni varna?"),
+        h("p", { style: "margin-top:9px" }, "Računalnik temu strežniku še ne zaupa. Če na njem že brez opozorila odpreš KOS, SOVO ali DETEL z istega strežnika, ni treba ničesar. Sicer enkrat zaženi ta ukaz v PowerShellu, klikni Da in povsem zapri brskalnik:"), command(told.trust),
+        h("p", { style: "margin-top:9px" }, "Na tablici ali telefonu odpri ta certifikat in ga namesti: ", h("a", { href: "/ca.crt", download: "sokol-ca.crt" }, "certifikat"), "."))]
+      : [h("p", null, "Povezava zdaj ni šifrirana. Na strežniku zaženi ta ukaz; naredi certifikat, tak kot pri drugih programih. Ta naslov dela naprej."), command(told.httpsCommand)])),
+    h("section.card", null, h("h2", null, pic("lock"), "Geslo"), h("p", null, "Varuje samo te nastavitve." + (location.protocol === "https:" ? "" : " Povezava, po kateri si zdaj tu, ni šifrirana, zato ne uporabi gesla, ki ga imaš drugje.")), h("button.knob", { onclick: newPassword }, "Zamenjaj geslo")),
     bar);
   dirty();
   const paint = () => {

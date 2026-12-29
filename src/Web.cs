@@ -32,10 +32,16 @@ sealed class Web(int port)
         while (!App.Stopping.IsCancellationRequested)
         {
             var l = new HttpListener { IgnoreWriteExceptions = true };
+            int https = Installation.Read()?.Https ?? 0;
             try
             {
                 l.Prefixes.Add($"http://+:{Port}/");
                 l.Start();
+                if (https != 0)
+                {
+                    try { l.Prefixes.Add($"https://+:{https}/"); }
+                    catch (HttpListenerException e) { Log.Problem($"https na vratih {https} ne dela: {e.Message} Popravi ga ukaz: sokol https"); }       // http goes on
+                }
                 if (OperatingSystem.IsWindows()) l.TimeoutManager.EntityBody = l.TimeoutManager.HeaderWait = l.TimeoutManager.IdleConnection = TimeSpan.FromSeconds(30);
                 listener = l;
                 Trouble.Over();
@@ -105,7 +111,7 @@ sealed class Web(int port)
         {
             var r = c.Request;
             string path = r.Url?.AbsolutePath ?? "";
-            if (Before(r.HttpMethod, path, n => r.Headers[n]) is { } done) { await End(c, done); return; }
+            if (Before(r.HttpMethod, path, n => r.Headers[n], r.IsSecureConnection) is { } done) { await End(c, done); return; }
             var body = await Read(r.InputStream, r.ContentLength64).WaitAsync(TimeSpan.FromSeconds(MostSeconds));
             if (body == null) { await End(c, 413); return; }
             await End(c, Work(path, n => r.Headers[n], body, r.RemoteEndPoint?.Address));
@@ -121,9 +127,9 @@ sealed class Web(int port)
     /// Every request of a web page that asks for something has the header Origin. Only our own page may do that, so a page on the internet cannot ask through somebody's browser.
     /// The name must be one of this server too: otherwise that page could give its own name the address of this server and be "our own".
     /// </summary>
-    public static Out? Before(string method, string path, Func<string, string?> headers)
+    public static Out? Before(string method, string path, Func<string, string?> headers, bool secure)
     {
-        if (headers("Origin") is { } from && !(headers("Host") is { } host && Ours(host) && from.Equals("http://" + host, StringComparison.OrdinalIgnoreCase))) return new(403);
+        if (headers("Origin") is { } from && !(headers("Host") is { } host && Ours(host) && from.Equals((secure ? "https://" : "http://") + host, StringComparison.OrdinalIgnoreCase))) return new(403);
         if (Page.Get(path) is { } page) return method == "GET" ? page : new(405, Allow: "GET");
         if (path is not ("/api/search" or "/api/state" or "/api/admin" or "/mcp")) return new(404);
         return method == "POST" ? null : new(405, Allow: "POST");

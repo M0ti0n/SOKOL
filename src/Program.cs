@@ -9,6 +9,7 @@ const string help = """
       sokol setup       namesti ali posodobi; vse drugo nastaviš na strani v brskalniku
       sokol status      pokaže, ali vse deluje, in naslov strani
       sokol allow       dovoli gledati mapo, ki je storitev ne sme videti
+      sokol https       varna povezava s certifikatom, kot pri drugih programih
       sokol password    nova koda, če je kdo pozabil geslo za nastavitve
       sokol uninstall   odstrani; datotek se ne dotakne
     """;
@@ -59,6 +60,7 @@ try
     {
         case "setup": return Setup.Install(args[1..]);
         case "allow": return Setup.Allow(args[1..]);
+        case "https": return Setup.Https(args[1..]);
         case "password": return Setup.Password();
         case "status": return Setup.Status();
         case "check": return Setup.Check(args[1..]);
@@ -85,8 +87,8 @@ finally
 static string? Guess(string[] args)
 {
     string typed = args[0].TrimStart('-', '/').ToLowerInvariant();
-    if (typed is "sokol" or "sokol.exe" && args.Length > 1) return args[1].ToLowerInvariant() is "setup" or "status" or "check" or "allow" or "password" or "uninstall" ? args[1].ToLowerInvariant() : null;
-    (string, string)[] words = [("setup", "setup"), ("install", "setup"), ("update", "setup"), ("namesti", "setup"), ("posodobi", "setup"), ("allow", "allow"), ("dovoli", "allow"), ("password", "password"), ("geslo", "password"), ("koda", "password"), ("status", "status"), ("stanje", "status"),
+    if (typed is "sokol" or "sokol.exe" && args.Length > 1) return args[1].ToLowerInvariant() is "setup" or "status" or "check" or "allow" or "https" or "password" or "uninstall" ? args[1].ToLowerInvariant() : null;
+    (string, string)[] words = [("setup", "setup"), ("install", "setup"), ("update", "setup"), ("namesti", "setup"), ("posodobi", "setup"), ("allow", "allow"), ("dovoli", "allow"), ("https", "https"), ("certifikat", "https"), ("password", "password"), ("geslo", "password"), ("koda", "password"), ("status", "status"), ("stanje", "status"),
         ("check", "check"), ("preveri", "check"), ("uninstall", "uninstall"), ("remove", "uninstall"), ("odstrani", "uninstall")];
     var (word, meant) = words.MinBy(x => Far(typed, x.Item1));
     return Far(typed, word) <= (word.Length > 5 ? 2 : 1) ? meant : null;

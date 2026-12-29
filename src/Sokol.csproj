@@ -31,6 +31,7 @@
   </ItemGroup>
   <!-- The page: inside the program, so that there is still only one file. -->
   <ItemGroup>
+    <EmbeddedResource Include="https.sh" LogicalName="https.sh" />
     <EmbeddedResource Include="page/*" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="../pc/fonts/*.ttf" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>

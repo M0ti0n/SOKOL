@@ -162,6 +162,10 @@ static class Admin
         var s = App.Now.Settings;
         w.WriteBoolean("windows", OperatingSystem.IsWindows());
         w.WriteString("address", $"http://{Setup.Address()}:{s.Port}");
+        var made = Installation.Read();
+        w.WriteString("https", made is { Https: > 0 } ? $"https://{(made.Names.LastOrDefault(n => IPAddress.TryParse(n, out _)) ?? made.Names.FirstOrDefault() ?? Setup.Address())}:{made.Https}" : "");
+        w.WriteString("httpsCommand", OperatingSystem.IsWindows() ? $"& \"{Places.Exe}\" https" : "sudo sokol https");
+        w.WriteString("trust", Setup.Trust(s.Port));
         w.WriteString("url", s.Url);
         w.WriteBoolean("key", s.Key.Length > 0);
         w.WriteString("night", s.Night.ToString("HH:mm"));

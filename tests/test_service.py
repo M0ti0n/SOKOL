@@ -4,7 +4,7 @@ It installs and removes the service "Sokol", so it must never run on a server wh
 import faulthandler, hashlib, json, os, pathlib, re, shutil, socket, subprocess, sys, time, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from helper import EXE, Admin, ask, expected, remove, same, until, write
+from helper import EXE, OPENER, Admin, ask, expected, remove, same, secure, until, write
 from sova import Sova
 
 KEY = "sova_Zelo-Skrivno-9f3b1c7e"
@@ -327,6 +327,43 @@ class Installed(unittest.TestCase):
         self.page.begin(code_of(t))
         self.assertEqual([x["name"] for x in self.page("get")["folders"]], ["arhiv-star"])
 
+    def test_12d_https(self):
+        """A certificate from this server's own authority, held by Windows; plain http stays; an update keeps it."""
+        name = os.environ["COMPUTERNAME"].lower()
+        self.page.enter()
+        self.assertEqual(self.page("get")["https"], "")
+        t = typed(self.page("get")["httpsCommand"], [])
+        self.assertIn(f"https://{name}:8446", t)
+        names = re.findall(r"  (https://\S+:8446)", t)
+        self.assertEqual(len(names), 2, "the name and the number")
+        with OPENER.open(f"http://{name}:8098/ca.crt", timeout=10) as r:
+            ca = r.read().decode()
+        self.assertIn("BEGIN CERTIFICATE", ca)
+        self.assertNotIn("PRIVATE", ca)
+        for x in names:
+            self.assertIn("SOKOL", secure(x + "/", ca)[1])
+            self.assertEqual(secure(x + "/api/state", ca, {}, {"Origin": x})[0], 200)
+            self.assertEqual(secure(x + "/api/state", ca, {}, {"Origin": x.replace("https", "http")})[0], 403)
+        # and as a program of Windows sees it, which trusts the authority through the store
+        self.assertIn("200", cmd("powershell", "-NoProfile", "-Command", f"(Invoke-WebRequest -UseBasicParsing {names[0]}/).StatusCode"))
+        self.page.enter()
+        self.assertEqual(self.page("get")["https"], names[1])
+        self.assertIn("Varna povezava: https://", sokol(INSTALLED, "status"))
+        f = cmd("powershell", "-NoProfile", "-Command", "(Get-NetFirewallRule -DisplayName SOKOL | Get-NetFirewallPortFilter).LocalPort")
+        self.assertEqual(f.split(), ["8098", "8446"])
+        sokol(self.exe, "setup")
+        sokol(INSTALLED, "https")                        # once more: another certificate, the same authority
+        self.assertEqual(secure(names[1] + "/api/state", ca, {})[0], 200)
+        sokol(INSTALLED, "https", "off")
+        self.assertRaises(OSError, secure, names[1] + "/", ca)
+        self.assertEqual(ask(8098, "/api/state", {})[0], 200)
+        self.no_certificates()
+        sokol(INSTALLED, "https")                        # the uninstall takes it away too
+
+    def no_certificates(self):
+        self.assertNotIn("8446", cmd("netsh", "http", "show", "sslcert"))
+        self.assertEqual(cmd("powershell", "-NoProfile", "-Command", "(Get-ChildItem Cert:\\LocalMachine\\My, Cert:\\LocalMachine\\Root | Where-Object { $_.Subject -like '*SOKOL*' -or $_.Issuer -like '*SOKOL*' }).Count").strip(), "0")
+
     def test_13_uninstall_leaves_nothing(self):
         """From the installed copy, which cannot delete itself."""
         before = expected(self.d), expected(TOP + "\\Arhiv")
@@ -343,6 +380,7 @@ class Installed(unittest.TestCase):
 
     def nothing_left(self):
         self.assertIsNone(service())
+        self.no_certificates()
         self.assertFalse(os.path.exists(PROGRAM))
         self.assertFalse(os.path.exists(DATA))
         self.assertNotIn("Sokol", cmd("reg", "query", "HKLM\\SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application"))

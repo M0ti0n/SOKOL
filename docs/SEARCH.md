@@ -9,6 +9,8 @@ There is **no key and no sign-in**: whoever is in the company network may ask, a
 
 **The simplest way for another app is a link:** `http://streznik:8098/?q=1606-10-02` opens the page of SOKOL with that search, in a tab of its own there. `&kind=cad` and the other kinds from below work too. Since version 0.4.0.
 
+With `sokol https` there is also `https://streznik:8446`, with a certificate from the server's own authority (`http://streznik:8098/ca.crt`). Plain http stays.
+
 Only `POST` with JSON in UTF-8, at most 64 kB. A request with an `Origin` header of another page is refused with `403`, so other web pages in a browser cannot ask directly. An app asks from its **server**, not from its page.
 
 ## `POST /api/search`

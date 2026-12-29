@@ -8,6 +8,7 @@ SOKOL has a page for the browser, like the other apps of the family: `http://str
 - The settings of the server are on the page: folders are chosen by clicking, and every folder says how it is. A change holds at once, without a new setup.
 - The settings have a password. The first one is chosen with a code that the setup shows on the server; `sokol password` shows a new code when somebody has forgotten it. Searching needs no password.
 - **The setup asks nothing any more.** It installs, and says which address to open. An update keeps everything; from 0.3.0 the folders, SOVA, the key, the port and the rights are taken over, and only the password is new.
+- **https with the server's own certificate, as in the other apps:** `sokol https`. On Linux through the same Caddy and the same certificate authority as KOS, GNEZDO, SOVA and DETEL, so PCs that trust them need nothing new; on Windows with a certificate that Windows itself holds. Plain http stays. The page shows the command, and what a PC needs. The window takes an address with `https://` too.
 - `sokol allow <folder>` lets the service see a folder that it may not see. The page shows the whole command when one is needed. Enter means yes there.
 - Another app can have a link to a search: `http://streznik:8098/?q=1606-10-02`.
 - The window has "Nastavitve strežnika…" in its menu, and understands an address copied from the browser.
@@ -16,6 +17,12 @@ SOKOL has a page for the browser, like the other apps of the family: `http://str
 - SOVA and DETEL ask SOKOL by themselves. The page shows the address to enter there and the short name of every folder. Sending the whole list to SOVA (`docs/PROTOCOL.md`) goes on where it had been set up, but is not offered any more.
 
 Nothing has changed for SOVA, DETEL, other apps that ask, and AI: the same address, no key. A window of version 0.2.0 or 0.3.0 works with this server.
+
+Fixed:
+
+- Linux: after a lot of quick moving and renaming a folder could be lost, and its changes were not seen until the night. Now every folder is watched from the moment it is read.
+- Windows: setup said an error when it was closed in the middle and started again at once.
+- A damaged file with the settings does no harm: the one before is used.
 
 The page can find files but not open them; for that there is the window. Opening from the page is planned for 0.5.0.
 

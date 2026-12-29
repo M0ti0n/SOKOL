@@ -64,15 +64,19 @@ sealed class LinuxWeb(Web web) : IHttpApplication<HttpContext>
         {
             string path = r.Path.Value ?? "";
             string? Header(string n) => r.Headers.TryGetValue(n, out var v) ? v.ToString() : null;
-            if (!Linux.Near(c.Connection.RemoteIpAddress)) o = new(403);
-            else if (Web.Before(r.Method, path, Header) is { } done) o = done;
+            // Over https every request comes from Caddy on this server, which says whose it is. Only this server is believed.
+            var from = c.Connection.RemoteIpAddress;
+            bool here = from != null && IPAddress.IsLoopback(from.IsIPv4MappedToIPv6 ? from.MapToIPv4() : from), secure = here && Header("X-Forwarded-Proto") == "https";
+            if (here && Header("X-Forwarded-For") is { } whose) from = IPAddress.TryParse(whose.Split(',')[^1].Trim(), out var real) ? real : null;
+            if (!Linux.Near(from)) o = new(403);
+            else if (Web.Before(r.Method, path, Header, secure) is { } done) o = done;
             else
             {
                 using var late = new CancellationTokenSource(TimeSpan.FromSeconds(Web.MostSeconds));
                 using var _ = late.Token.Register(c.Abort);
                 var body = await Web.Read(r.Body, r.ContentLength ?? -1);
                 late.CancelAfter(Timeout.Infinite);
-                o = body == null ? new(413) : web.Work(path, Header, body, c.Connection.RemoteIpAddress);
+                o = body == null ? new(413) : web.Work(path, Header, body, from);
             }
         }
         catch (Microsoft.AspNetCore.Http.BadHttpRequestException e) { o = new(e.StatusCode); }

@@ -101,8 +101,9 @@ static partial class Setup
         string code = "";
         if (old == null || old.Password.Length == 0) i.Code = Guard.Short(code = Guard.NewCode());
         i.Save();
-        OpenPort(i.Port);
+        OpenPort(i);
         Start();
+        if (i.Https != 0 && !OperatingSystem.IsWindows()) Linux.Https(i.Port, i.Https, i.Names);        // maybe the port is another one now, or another app has written the settings of Caddy anew
         if (WaitFor(j => j.GetProperty("folders").EnumerateArray().All(f => f.GetProperty("access").GetString() != "wait"), 30) is { } j && File.Exists(Places.Settings) && File.Exists(Places.Old)) File.Delete(Places.Old);
 
         Console.WriteLine();
@@ -111,6 +112,88 @@ static partial class Setup
         Console.WriteLine(again ? "Posodobljeno. Nastavitve so ostale." : "Nameščeno. SOKOL se odslej zažene sam ob vsakem zagonu strežnika.");
         if (code.Length > 0) ShowCode(i.Port, code, again ? "Zdaj odpri nastavitve v brskalniku in izberi geslo zanje:" : "Zdaj odpri to stran v brskalniku na kateremkoli računalniku v omrežju in izberi mape:");
         return again && code.Length == 0 ? bad : 0;
+    }
+
+    /// <summary>What somebody types once on a Windows PC, so that the browser trusts this server.</summary>
+    public static string Trust(int port) => $"Invoke-WebRequest http://{Address()}:{port}/ca.crt -OutFile $env:TEMP\\sokol-ca.crt; Import-Certificate -FilePath $env:TEMP\\sokol-ca.crt -CertStoreLocation Cert:\\CurrentUser\\Root";
+
+    /// <summary>
+    /// https as in the other apps of the family: a certificate from the server's own CA, plain http stays. On Linux through Caddy, which the other apps on that server use too; on Windows with what Windows has.
+    /// Safe to run again, for example when the server has got another name or number. "sokol https off" takes it away.
+    /// </summary>
+    public static int Https(string[] args)
+    {
+        Admin();
+        if (Scm.State() == null || Installation.Read() is not { } i) throw new SayException("SOKOL ni nameščen. Najprej ga namesti ukaz »sokol setup«.");
+        Alone();
+        if (args is ["off"])
+        {
+            if (i.Https == 0) { Console.WriteLine("https ni vklopljen."); return 0; }
+            NoHttps(i);
+            i.Save();
+            OpenPort(i);
+            if (OperatingSystem.IsWindows()) { Scm.Stop(); Start(); }
+            Console.WriteLine("https je izklopljen. Naslov brez njega dela naprej.");
+            return 0;
+        }
+        string[] names = args.Length > 0 ? [.. args.Select(a => a.ToLowerInvariant())] : [.. new[] { Environment.MachineName.ToLowerInvariant(), OperatingSystem.IsWindows() ? WindowsAddress() : Linux.Address() }.Where(n => n.Length > 0).Distinct()];
+        if (names.FirstOrDefault(n => !HostForm().IsMatch(n)) is { } bad) throw new SayException($"»{bad}« ni ime ali številka strežnika. Primer: {Me} https streznik 192.168.1.10");
+        int port = i.Https;
+        for (int p = 8446; port == 0 && p < 8500; p++) if (Free(p)) port = p;
+        if (port == 0) throw new SayException("Ne najdem prostih vrat za https.");
+        if (!OperatingSystem.IsWindows())
+        {
+            if (!Linux.Https(i.Port, port, names)) return 1;
+        }
+        else
+        {
+            Console.WriteLine("Delam certifikat ...");
+            string thumb = Certificates.Make(names, Places.Ca);
+            Netsh("http", "delete", "sslcert", $"ipport=0.0.0.0:{port}");
+            if (!Command(["netsh", "http", "add", "sslcert", $"ipport=0.0.0.0:{port}", $"certhash={thumb}", "appid={5d0b9c52-7a54-4f0e-9c38-4a1d8a1f8446}", "certstorename=MY"])) throw new SayException("Windows certifikata ni sprejel. Zgoraj piše, zakaj.");
+        }
+        (i.Https, i.Names) = (port, names);
+        i.Save();
+        OpenPort(i);
+        if (OperatingSystem.IsWindows()) { Scm.Stop(); Start(); WaitFor(j => j.GetProperty("port").GetInt32() == i.Port, 30); }
+        Console.WriteLine();
+        Console.WriteLine("https dela:");
+        foreach (string n in names) Console.WriteLine($"  https://{n}:{port}");
+        Console.WriteLine();
+        if (!OperatingSystem.IsWindows()) Console.WriteLine("Računalniki, ki že zaupajo certifikatu KOS, GNEZDA, SOVE ali DETELA s tega strežnika, ne potrebujejo ničesar.");
+        Console.WriteLine("Na računalniku z Windows, ki temu strežniku še ne zaupa, enkrat zaženi ta ukaz v PowerShellu in klikni Da:");
+        Console.WriteLine("  " + Trust(i.Port));
+        Console.WriteLine("Potem povsem zapri brskalnik in odpri zgornji naslov. Naslov brez https dela naprej.");
+        return 0;
+    }
+
+    /// <summary>Takes away what "sokol https" made.</summary>
+    static void NoHttps(Installation i)
+    {
+        if (i.Https == 0) return;
+        if (!OperatingSystem.IsWindows()) Linux.NoHttps();
+        else { Netsh("http", "delete", "sslcert", $"ipport=0.0.0.0:{i.Https}"); Certificates.Remove(); }
+        if (File.Exists(Places.Ca)) File.Delete(Places.Ca);
+        (i.Https, i.Names) = (0, []);
+    }
+
+    [GeneratedRegex(@"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")]
+    private static partial Regex HostForm();
+
+    /// <summary>The number of this server in the network, or empty.</summary>
+    static string WindowsAddress()
+    {
+        try
+        {
+            foreach (var n in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                var p = n.GetIPProperties();
+                if (n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up && p.GatewayAddresses.Any(x => x.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork))
+                    return p.UnicastAddresses.FirstOrDefault(x => x.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)?.Address.ToString() ?? "";
+            }
+        }
+        catch (System.Net.NetworkInformation.NetworkInformationException) { }
+        return "";
     }
 
     static void ShowCode(int port, string code, string what)
@@ -213,14 +296,16 @@ static partial class Setup
     }
 
     /// <summary>Lets the service answer on its port, and lets only addresses of a local network through the firewall.</summary>
-    static void OpenPort(int port)
+    static void OpenPort(Installation i)
     {
-        if (!OperatingSystem.IsWindows()) { Linux.OpenPort(port); return; }
+        int port = i.Port;
+        if (!OperatingSystem.IsWindows()) { Linux.OpenPort(i.Https == 0 ? [port] : [port, i.Https]); return; }
         ClosePort();
         if (port == 0) return;
         Console.WriteLine($"Odpiram vrata {port} za omrežje podjetja (požarni zid, pravilo »SOKOL«) ...");
         if (!Netsh("http", "add", "urlacl", $"url=http://+:{port}/", $"user={Scm.Account}")) Console.WriteLine("  Windows vrat ni dovolil. Glej »sokol status«.");
-        if (!Netsh("advfirewall", "firewall", "add", "rule", "name=SOKOL", "dir=in", "action=allow", "protocol=TCP", $"localport={port}", "remoteip=localsubnet,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"))
+        if (i.Https != 0 && !Netsh("http", "add", "urlacl", $"url=https://+:{i.Https}/", $"user={Scm.Account}")) Console.WriteLine("  Windows vrat za https ni dovolil. Glej dnevnik.");
+        if (!Netsh("advfirewall", "firewall", "add", "rule", "name=SOKOL", "dir=in", "action=allow", "protocol=TCP", $"localport={port}{(i.Https == 0 ? "" : "," + i.Https)}", "remoteip=localsubnet,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"))
             Console.WriteLine($"  Pravila za požarni zid ni bilo mogoče narediti. Če drugi računalniki SOKOLA ne najdejo, dovoli vrata TCP {port} v požarnem zidu, ki ga uporabljaš.");
     }
 
@@ -491,6 +576,7 @@ static partial class Setup
             string bad = j.GetProperty("searchTrouble").GetProperty("now").GetString()!;
             Console.WriteLine(bad.Length > 0 ? $"NAPAKA: {bad}" : $"Iskanje dela. Naslov: http://{Address()}:{port}   (v oknu SOKOL samo {Address()}{(port == 8098 ? "" : $":{port}")})");
             good &= bad.Length == 0;
+            if (Installation.Read() is { Https: > 0 } i) Console.WriteLine("Varna povezava: " + string.Join("  ", i.Names.Select(n => $"https://{n}:{i.Https}")));
         }
         else { Console.WriteLine($"NAPAKA: datoteka {Places.Installed} je poškodovana. Popravi jo ta ukaz: {Me} setup"); good = false; }
         if (j.GetProperty("folders").GetArrayLength() == 0) Console.WriteLine("Mapa še ni izbrana. Izbereš jo na strani, z gumbom Nastavitve.");
@@ -574,6 +660,7 @@ static partial class Setup
         Scm.Stop();
         if (Installation.Read() is { } i)
         {
+            NoHttps(i);
             foreach (var g in i.Grants.ToArray()) TakeBack(i, g);       // while the service is there: the system still knows its name
             i.Save();
         }
