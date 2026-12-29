@@ -388,6 +388,12 @@ namespace Sokol.Pc
             Say("SOKOL", Face.Title, 26);
             Say("Hitro iskanje datotek na strežniku.", Face.Usual, 15, 2);
             Say("Okno: različica " + Application.ProductVersion + "\n" + server, Face.Medium, 15, 14);
+            Say("Prost program z licenco GNU AGPL 3.0.\nCopyright (C) 2026 the SOKOL authors. Brez jamstva.", Face.Usual, 14, 12);
+            Button("Izvorna koda", DialogResult.None).Click += delegate
+            {
+                try { using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://github.com/M0ti0n/SOKOL") { UseShellExecute = true })) { } }
+                catch (Exception e) when (e is System.ComponentModel.Win32Exception || e is System.IO.FileNotFoundException) { }
+            };
             AcceptButton = Button("V redu", DialogResult.OK, Way.Main);
         }
     }

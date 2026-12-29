@@ -203,6 +203,7 @@ jobs:
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
           $v = ([xml](Get-Content src/Sokol.csproj)).Project.PropertyGroup[0].Version
+          Copy-Item LICENSE, THIRD-PARTY-NOTICES.md out
           Compress-Archive out/* sokol.zip
           $list = (Get-Content out/*.sha256, linux/*.sha256) -join "`n"
           @"
@@ -214,6 +215,8 @@ jobs:
           Za strežnik Linux (64-bitni, s sistemom systemd) prenesi ``sokol-linux-x64.tar.gz``. Navodila: [NAVODILA-LINUX.md](https://github.com/$env:GITHUB_REPOSITORY/blob/v$v/NAVODILA-LINUX.md)
 
           Namestitev na Windows po korakih: [NAVODILA.md](https://github.com/$env:GITHUB_REPOSITORY/blob/v$v/NAVODILA.md)
+
+          Licenca: [GNU AGPL 3.0](https://github.com/$env:GITHUB_REPOSITORY/blob/v$v/LICENSE)
 
           Prstni odtisi (SHA-256):
 

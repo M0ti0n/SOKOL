@@ -9,6 +9,7 @@ SOKOL has a page for the browser, like the other apps of the family: `http://str
 - The settings have a password. The first one is chosen with a code that the setup shows on the server; `sokol password` shows a new code when somebody has forgotten it. Searching needs no password.
 - **The setup asks nothing any more.** It installs, and says which address to open. An update keeps everything; from 0.3.0 the folders, SOVA, the key, the port and the rights are taken over, and only the password is new.
 - **https with the server's own certificate, as in the other apps:** `sokol https`. On Linux through the same Caddy and the same certificate authority as KOS, GNEZDO, SOVA and DETEL, so PCs that trust them need nothing new; on Windows with a certificate that Windows itself holds. Plain http stays. The page shows the command, and what a PC needs. The window takes an address with `https://` too.
+- SOKOL is now licensed under the GNU Affero General Public License v3.0 (AGPL-3.0): `LICENSE` and `THIRD-PARTY-NOTICES.md` in the repository and in the download, and both on the page under "O programu SOKOL".
 - `sokol allow <folder>` lets the service see a folder that it may not see. The page shows the whole command when one is needed. Enter means yes there.
 - Another app can have a link to a search: `http://streznik:8098/?q=1606-10-02`.
 - The window has "Nastavitve strežnika…" in its menu, and understands an address copied from the browser.

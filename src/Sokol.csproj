@@ -9,6 +9,7 @@
     <Product>SOKOL</Product>
     <FileDescription>SOKOL, seznam risb za SOVO</FileDescription>
     <Company>SOKOL</Company>
+    <Copyright>Copyright (C) 2026 the SOKOL authors. AGPL-3.0</Copyright>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -31,6 +32,8 @@
   </ItemGroup>
   <!-- The page: inside the program, so that there is still only one file. -->
   <ItemGroup>
+    <EmbeddedResource Include="../LICENSE" LogicalName="LICENSE" />
+    <EmbeddedResource Include="../THIRD-PARTY-NOTICES.md" LogicalName="THIRD-PARTY-NOTICES.md" />
     <EmbeddedResource Include="https.sh" LogicalName="https.sh" />
     <EmbeddedResource Include="page/*" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="../pc/fonts/*.ttf" LogicalName="%(Filename)%(Extension)" />

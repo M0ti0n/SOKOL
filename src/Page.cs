@@ -13,6 +13,8 @@ static class Page
         ["/nastavitve.js"] = ("nastavitve.js", "text/javascript; charset=utf-8"),
         ["/sokol.png"] = ("sokol.png", "image/png"),
         ["/favicon.ico"] = ("sokol.png", "image/png"),
+        ["/licenca.txt"] = ("LICENSE", "text/plain; charset=utf-8"),
+        ["/drugi-deli.txt"] = ("THIRD-PARTY-NOTICES.md", "text/plain; charset=utf-8"),
         ["/barlow.ttf"] = ("Barlow-Regular.ttf", "font/ttf"),
         ["/barlow-medium.ttf"] = ("Barlow-Medium.ttf", "font/ttf"),
         ["/barlow-semibold.ttf"] = ("Barlow-SemiBold.ttf", "font/ttf"),

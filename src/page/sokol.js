@@ -402,7 +402,8 @@ $("me").addEventListener("click", () => {
 async function about() {
   let v = "";
   try { v = (await post("/api/admin", { do: "state" })).a?.version ?? ""; } catch { }
-  dialog("O programu SOKOL", [h("div", { style: "display:flex;gap:18px;align-items:center" }, h("img", { src: "/sokol.png", width: 72, height: 72, alt: "" }), h("div", null, h("b", { style: "font:600 21px var(--title)" }, "SOKOL " + v), h("p", { style: "margin:4px 0 0;color:var(--soft)" }, "Pozna imena datotek na strežniku in jih najde takoj, ko tipkaš. Datotek nikoli ne odpre, ne kopira in ne spremeni.")))]);
+  dialog("O programu SOKOL", [h("div", { style: "display:flex;gap:18px;align-items:center" }, h("img", { src: "/sokol.png", width: 72, height: 72, alt: "" }), h("div", null, h("b", { style: "font:600 21px var(--title)" }, "SOKOL " + v), h("p", { style: "margin:4px 0 0;color:var(--soft)" }, "Pozna imena datotek na strežniku in jih najde takoj, ko tipkaš. Datotek nikoli ne odpre, ne kopira in ne spremeni."))),
+    h("p", { style: "margin:16px 0 0;color:var(--soft)" }, "Prost program z licenco ", h("a", { href: "/licenca.txt", target: "_blank" }, "GNU AGPL 3.0"), ". ", h("a", { href: "https://github.com/M0ti0n/SOKOL", target: "_blank", rel: "noopener" }, "Izvorna koda"), " · ", h("a", { href: "/drugi-deli.txt", target: "_blank" }, "Deli drugih avtorjev"))]);
 }
 
 // ---- which page --------------------------------------------------------------------------------------------------------

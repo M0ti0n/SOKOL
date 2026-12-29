@@ -10,6 +10,7 @@
     <Product>SOKOL</Product>
     <AssemblyTitle>SOKOL, iskanje datotek</AssemblyTitle>
     <Company>SOKOL</Company>
+    <Copyright>Copyright (C) 2026 the SOKOL authors. AGPL-3.0</Copyright>
     <LangVersion>7.3</LangVersion>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>

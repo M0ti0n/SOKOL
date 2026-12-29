@@ -89,3 +89,9 @@ On a GitHub runner with Windows Server 2025 and 4 processor cores, 400,000 files
 
 These are the highest numbers of the last runs. The slowest search is one that finds everything and sorts it by folder.
 A server with ordinary hard disks can need longer for the first list. `sokol check` tells how long, before anything is installed.
+
+## License
+
+Copyright (C) 2026 the SOKOL authors.
+
+SOKOL is free software under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0): you may use, change and pass it on; whoever passes on a changed version, or offers one to others over a network (a SOKOL server), has to make its source code available under the same license. The third-party software it uses keeps its own licenses: see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

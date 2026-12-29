@@ -252,6 +252,19 @@ class Page(unittest.TestCase):
         p.locator(".tab.on .x").click()
         expect(p.locator(".tab")).to_have_count(2)
 
+    def test_09b_license(self):
+        p = self.p
+        p.locator("#me").click()
+        p.get_by_role("menuitem", name="O programu SOKOL").click()
+        expect(p.get_by_role("link", name="Izvorna koda")).to_have_attribute("href", "https://github.com/M0ti0n/SOKOL")
+        self.shot("16-o-programu")
+        for name, words in (("GNU AGPL 3.0", "GNU AFFERO GENERAL PUBLIC LICENSE"), ("Deli drugih avtorjev", "SIL OPEN FONT LICENSE")):
+            with self.context.expect_page() as other:
+                p.get_by_role("link", name=name).click()
+            expect(other.value.locator("body")).to_contain_text(words)
+            other.value.close()
+        p.keyboard.press("Escape")
+
     def test_10_small_screen(self):
         c = self.browser.new_context(viewport={"width": 390, "height": 780}, has_touch=True, is_mobile=True, locale="sl-SI")
         p = c.new_page()
