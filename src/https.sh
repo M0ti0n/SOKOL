@@ -93,8 +93,11 @@ if ! cmp -s $CA_SRC $CA_SYS; then install -m 644 $CA_SRC $CA_SYS; update-ca-cert
 for i in $(seq 1 30); do
   # one of the names or numbers has to answer; a name is looked for on this server itself
   for n in $NAMES; do
-    if curl -fs -m 5 --noproxy '*' --cacert $CA_SRC --resolve "$n:$HTTPS_PORT:127.0.0.1" -o /dev/null "https://$n:$HTTPS_PORT/" 2>/dev/null; then exit 0; fi
+    at=(--resolve "$n:$HTTPS_PORT:127.0.0.1"); [[ ! $n =~ ^[0-9.]+$ ]] || at=()      # a number has to be asked at that number: Caddy chooses the certificate by it
+    if curl -fs -m 5 --noproxy '*' --cacert $CA_SRC "${at[@]}" -o /dev/null "https://$n:$HTTPS_PORT/" 2>/dev/null; then exit 0; fi
   done
   sleep 1
 done
-journalctl -u caddy -n 10 --no-pager -o cat | cut -c1-300; echo "NAPAKA: https se ne odziva."; exit 1
+journalctl -u caddy -n 10 --no-pager -o cat | cut -c1-300
+put_back; if [ -f $CADDYFILE ]; then systemctl reload-or-restart caddy 2>/dev/null || true; else systemctl stop caddy || true; fi
+echo "NAPAKA: https se ne odziva. Vse je ostalo, kot je bilo."; exit 1
