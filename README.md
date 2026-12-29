@@ -3,6 +3,8 @@
 A small service for a Windows or Linux server that knows which drawing files exist on a server and tells [SOVA](docs/PROTOCOL.md) their names at once, so that people can search them there as quickly as with the program
 "Everything". SOKOL ("falcon") also has its own search over all files: a page for the browser, and a small window for the computers that also opens the files. On the server it never opens a file.
 
+![SOKOL in the browser: a search with drawings and documents found](SOKOL.png)
+
 - **Guide for the person who installs it (Slovenian):** [NAVODILA.md](NAVODILA.md), for a Linux server [NAVODILA-LINUX.md](NAVODILA-LINUX.md)
 - **The agreement with SOVA:** [docs/PROTOCOL.md](docs/PROTOCOL.md)
 - **Searching from other apps and AI:** [docs/SEARCH.md](docs/SEARCH.md)
