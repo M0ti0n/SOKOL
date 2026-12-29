@@ -29,7 +29,7 @@ def sokol(exe, *a, lines=(), code=0):
     t = r.stdout.decode("utf-8") + r.stderr.decode("utf-8")
     show(t)
     assert KEY not in t, "the key is on the screen"
-    assert "Windows" not in t, "a word about Windows on Linux"
+    assert "Windows" not in t.replace("Na računalniku z Windows", ""), "a word about Windows on Linux"
     assert code is None or r.returncode == code, f"{a} -> {r.returncode}"
     return t
 

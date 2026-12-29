@@ -109,6 +109,22 @@ Klikni *Na iskanje* in vpiši `prirobnica`: datoteka se mora pokazati. Iskanje o
 
 Z iste strani različice prenesi `sokol-iskanje.exe`, ga zaženi in vpiši isti naslov.
 
+### Varna povezava (https)
+
+Brskalnik pri navadnem naslovu piše *Ni varno*, ker povezava ni šifrirana. Tako kot pri KOS, SOVI in DETELU to uredi en ukaz na strežniku:
+
+```bash
+sudo sokol https
+```
+
+Če na strežniku še ni programa Caddy, ga ukaz namesti; za to potrebuje internet in nekaj minut. Na koncu piše **https dela** in naslov, na primer `https://192.168.1.20:8446`. Navaden naslov dela naprej; SOVA, DETEL in okno ga lahko uporabljajo kot prej.
+
+Uporablja **isti certifikat** kot KOS, GNEZDO, SOVA in DETEL na istem strežniku. Računalniki, ki jim že zaupajo, ne potrebujejo ničesar. Če pozneje na strežniku znova zaženeš `https.sh` od GNEZDA, potem še enkrat zaženi `sudo sokol https`.
+
+Računalnik z Windows, ki strežniku še ne zaupa, potrebuje enkrat ukaz, ki ga pokažeta `https` in stran (*Nastavitve*, *Varna povezava*). Zaženeš ga v PowerShellu na tistem računalniku in klikneš **Da**. Potem povsem zapri brskalnik in odpri naslov s `https`.
+
+Če strežnik dobi drugo ime ali številko, zaženi ukaz še enkrat. Izklopiš ga tako, da na koncu dodaš `off`.
+
 ### SOVA in DETEL
 
 Naslov, ki ga vpišeš v njunih nastavitvah, je v nastavitvah SOKOLA pri *Drugi programi*. Kako, piše v [NAVODILA.md](NAVODILA.md#sova-detel-in-drugi-programi).

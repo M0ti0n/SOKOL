@@ -21,8 +21,8 @@ if [ "${HTTPS_OFF:-}" = 1 ]; then
   # a Caddyfile that we made, and that nobody else uses now
   if grep -qs "^$OURS" $CADDYFILE && ! grep -q '^import' $CADDYFILE; then
     if [ -f $CADDYFILE.orig ]; then mv $CADDYFILE.orig $CADDYFILE; else rm -f $CADDYFILE; fi
-    rm -rf $CA_WEB
   fi
+  grep -qs "$CA_WEB" $CADDYFILE || rm -rf $CA_WEB
   if [ -f $CADDYFILE ]; then systemctl reload-or-restart caddy || true; else systemctl stop caddy || true; fi
   exit 0
 fi
